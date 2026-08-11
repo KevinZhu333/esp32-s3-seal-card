@@ -28,6 +28,11 @@ The loop is:
 14. When review and verification are satisfactory, the orchestrator asks the
     user before committing or pushing.
 
+Every slice, implementation prompt, review prompt, and adjudication enforces the
+foundational demo rule: prefer deleting or reducing code over abstractions,
+indirection, generalized machinery, or future-proofing. Avoidable complexity is
+a contract finding under `P-005`.
+
 At each stopping point, the orchestrator returns exactly one clearly labeled,
 copyable block with one of these labels:
 

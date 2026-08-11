@@ -10,8 +10,13 @@ integration.
 
 ## Current status
 
-**Required** — governance and the milestone-one contract are defined. No
-firmware has been imported or implemented in the bootstrap commit.
+**Implemented / Unverified** — the offline firmware, host tests, and ESP-IDF
+6.0.2 build exist. No physical display, touch, timing, or panel behavior has
+been verified.
+
+Foundational demo rule: prefer deleting or reducing code over adding
+abstractions or speculative flexibility. Keep only complexity required by the
+current contract.
 
 ## Sources of truth
 
@@ -20,7 +25,7 @@ firmware has been imported or implemented in the bootstrap commit.
 - [Architecture and implementation truth](docs/design.md)
 - [Official upstream pin and attribution](docs/upstream.md)
 - [Manual three-role workflow](docs/workflow.md)
-- [Current implementor handoff](docs/handoffs/implementor-prompt.md)
+- [Current implementation result](docs/handoffs/implementation-result.md)
 
 Firmware work begins only from Waveshare's official minimal ESP-IDF LVGL 9
 example at the commit recorded in `docs/upstream.md`. This repository never

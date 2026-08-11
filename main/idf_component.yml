@@ -1,0 +1,9 @@
+# Adapted for the offline seal-card milestone from Waveshare's
+# examples/esp-idf/02_lvgl_demo_v9/main/idf_component.yml at
+# e86eff98e8b63d84285a5c8a5b39cca1adde7815 (Apache-2.0).
+dependencies:
+  waveshare/esp32_s3_touch_amoled_1_75c:
+    version: "3.0.0"
+  lvgl/lvgl:
+    version: "9.5.0"
+    public: true

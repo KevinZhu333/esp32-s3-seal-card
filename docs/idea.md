@@ -69,6 +69,7 @@ visible follow-up UI. Panel sleep and power-consumption claims are deferred.
 | DEC-010 | Monotonic timestamps plus an offer-generation token resolve timing races and stale events. | Prevents old taps/timers from deciding a later offer. |
 | DEC-011 | “Dark” is visually black in milestone one, not a claim that the AMOLED is electrically off. | Keeps power management outside this slice and evidence honest. |
 | DEC-012 | Build and host/test evidence may reach `Implemented / Unverified`; only separately approved physical observation can reach `Verified`. | Compilation cannot prove device behavior. |
+| DEC-013 | Prefer deleting or reducing code over abstractions, indirection, generalized machinery, or speculative flexibility. Retain complexity only when a current requirement cannot be met more directly. | This is a demo; smaller code is easier to inspect, test, and trust. |
 
 ## Implementation invariants
 
@@ -82,6 +83,9 @@ visible follow-up UI. Panel sleep and power-consumption claims are deferred.
 - `FULFILLED` means only that this offline synthetic demo completed locally.
 - Fixed synthetic copy is the only task-like text that may be shown or logged.
 - No milestone-one code path performs network or destructive device work.
+- Simplicity starts from deletion. Every layer, queue, timer mechanism, or
+  reusable abstraction must earn its place against a current requirement and a
+  smaller direct alternative.
 
 ## Unresolved later-milestone decisions
 

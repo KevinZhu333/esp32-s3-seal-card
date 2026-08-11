@@ -20,7 +20,8 @@ device actions, or resolve its own findings.
 
 Review in this order:
 
-1. Contract violations and missing requirement coverage.
+1. Contract violations, missing requirement coverage, and violations of the
+   foundational simplicity rule in `P-005`.
 2. Device safety, privacy, secret/configuration leakage, and forbidden scope.
 3. State-machine, timing, idempotency, concurrency, callback, and LVGL ownership
    defects.
@@ -30,6 +31,11 @@ Review in this order:
 
 Prioritize real defects over stylistic preferences. Do not propose new product
 behavior or broaden the milestone.
+
+For this demo, avoidable complexity is a real defect. Start from deletion and
+direct control flow. A queue, timer layer, abstraction, indirection, or reusable
+mechanism is justified only when a current requirement needs it and a smaller
+design cannot satisfy that requirement. Do not reward future-proofing.
 
 ## Finding format
 

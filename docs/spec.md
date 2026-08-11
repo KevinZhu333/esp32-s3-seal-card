@@ -57,6 +57,11 @@ limited to non-private state/event identifiers and errors.
   write no real task data and perform no network or external fulfillment work.
 - **P-004:** No excluded capability listed in `docs/idea.md` shall be added as a
   convenience, stubbed runtime path, or hidden background feature.
+- **P-005:** Demo implementation shall prefer deleting or reducing code over
+  adding abstraction, indirection, generalized infrastructure, or speculative
+  extensibility. Every nontrivial layer, queue, timer mechanism, or reusable
+  framework shall be necessary for a current requirement and demonstrably
+  simpler than a direct alternative; otherwise it shall be removed.
 
 ### Presentation and interaction — UI
 
@@ -205,6 +210,9 @@ limited to non-private state/event identifiers and errors.
   shall not claim or fabricate the journey.
 - The milestone intentionally does not exercise a runtime path into `EXPIRED`.
 - Visual black is not evidence of electrical panel-off or low-power behavior.
+- Simplicity is evaluated as contract compliance, not style: future-proofing is
+  not a justification, and the smallest direct design that satisfies the
+  current IDs is preferred.
 
 ## Measurable acceptance criteria
 
@@ -212,6 +220,6 @@ limited to non-private state/event identifiers and errors.
 | --- | --- |
 | AC-M1-01 — contract build | A clean ESP-IDF 6.0.2 build resolves the exact versions in VER-001 without a vendored BSP. |
 | AC-M1-02 — domain behavior | Automated tests pass for every path and boundary in VER-002 and VER-003. |
-| AC-M1-03 — repository hygiene | VER-004 checks pass and the diff contains only the approved slice, attribution, tests, design truth, and handoff. |
+| AC-M1-03 — repository hygiene | VER-004 checks pass and the diff contains only the approved slice, attribution, tests, design truth, and handoff, with no avoidable complexity under P-005. |
 | AC-M1-04 — physical presentation | After a separately approved flash, observed card copy, touch behavior, and timing meet UI-001–UI-007 and TIM-001–TIM-007. Until then this is unverified. |
-| AC-M1-05 — architecture | Inspection shows ARCH-001–ARCH-006 and SEC-001–SEC-004 are satisfied with no forbidden runtime path. |
+| AC-M1-05 — architecture | Inspection shows P-005, ARCH-001–ARCH-006, and SEC-001–SEC-004 are satisfied with no forbidden runtime path or unjustified mechanism. |

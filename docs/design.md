@@ -13,23 +13,37 @@
 These labels apply to each row of the implementation-status table. They are not
 inferred from a successful build.
 
-## Initial architecture
+## Foundational simplicity gate
 
-The planned firmware has six narrow boundaries:
+`P-005` is an architectural constraint, not a style preference. Review starts
+from deletion and direct control flow. A boundary, queue, timer layer,
+abstraction, indirection, or reusable mechanism remains only when a current
+requirement needs it and a smaller implementation cannot satisfy that need.
+Future milestones and hypothetical reuse do not justify code in this demo.
+
+## Implemented architecture
+
+The milestone-one firmware implements six narrow boundaries:
 
 1. **Official BSP bootstrap** starts the managed Waveshare display/touch stack.
-2. **Input adapters** timestamp UI-start, tap-release, timer, and synthetic
-   interruption inputs, then enqueue small value events.
-3. **Serialized controller** is the sole owner of gesture state, generation
-   tokens, timers, decision latches, and domain dispatch.
-4. **Pure domain reducer** accepts a state plus a domain event and returns a
-   transition result. It contains no LVGL, BSP, FreeRTOS, Wi-Fi, or concrete
-   timer calls.
-5. **Snapshot projector/mailbox** publishes immutable presentation snapshots;
-   a latest-value mailbox prevents a slow renderer from owning domain truth.
-6. **LVGL-owned renderer** drains snapshots in an LVGL timer/async context and
-   creates the black, offer, or “Sealed” presentation under the BSP display
-   locking contract.
+2. **Input adapters** in `main/main.c` capture 64-bit monotonic UI-start,
+   tap-release, timer, and synthetic-interruption values and send them through a
+   32-entry FreeRTOS queue. A bounded touch/timer handshake preserves captured
+   release order at the offer deadline without calling FreeRTOS APIs inside a
+   critical section. The synthetic seam is retained in the firmware but has no
+   automatic, hardware, serial, or visible producer.
+3. **Serialized controller** in `main/seal_controller.c` runs in one task and is
+   the sole owner of gesture state, generation tokens, deadlines, decision
+   latches, and domain dispatch.
+4. **Pure domain reducer** in `main/seal_domain.c` accepts a state plus a domain
+   event and returns a transition result. It contains only ISO C dependencies,
+   with no LVGL, BSP, FreeRTOS, Wi-Fi, or concrete timer calls.
+5. **Snapshot projector/mailbox** publishes immutable value snapshots through
+   a one-entry overwrite queue; a slow renderer cannot become domain truth.
+6. **LVGL-owned renderer** drains the mailbox from a 20 ms LVGL timer and
+   creates only black, the offer, or “Sealed”. Initial setup runs under the
+   managed BSP 3.0.0 display lock; subsequent LVGL calls stay in the LVGL-owned
+   callback context.
 
 No network component, persistence layer, real sensor source, audio path, or
 background fulfillment component exists in milestone one.
@@ -43,23 +57,25 @@ stateDiagram-v2
     READY --> OFFERED: current offer_due (+3 s)
     OFFERED --> ACCEPTED: valid current double_tap
     ACCEPTED --> FULFILLED: local_complete
-    OFFERED --> DECLINED: current timeout (+20 s)
+    OFFERED --> DECLINED: current timeout (direct at deadline)
     OFFERED --> ABORTED: synthetic interruption
     ABORTED --> READY: requeue same candidate
-    READY --> EXPIRED: reserved; no M1 runtime source
+    state EXPIRED
 ```
 
-`ACCEPTED` and `ABORTED` are real, test-observable transitions even when the
+`ACCEPTED` and `ABORTED` are real, test-observable transitions even though the
 controller immediately enqueues `local_complete` or `requeue`. Invalid and
 stale events are self-transitions with no UI decision. `FULFILLED`, `DECLINED`,
-and `EXPIRED` are terminal for the current boot journey.
+and `EXPIRED` are terminal values; `EXPIRED` has no reducer event or milestone-
+one runtime producer.
 
 ## Event flow
 
 ```mermaid
 flowchart LR
-    T["LVGL touch callback"] -->|"raw tap-release event"| Q["bounded event queue"]
-    R["monotonic timer callback"] -->|"event + generation"| Q
+    T["LVGL touch callback"] -->|"timestamped release + in-flight marker"| O["bounded producer-order handshake"]
+    R["monotonic timer callback"] -->|"generation-tagged deadline"| O
+    O -->|"zero-wait FIFO enqueue"| Q["bounded event queue"]
     I["synthetic interruption seam"] -->|"event + generation"| Q
     Q --> C["single serialized controller"]
     C --> G["gesture recognizer"]
@@ -69,28 +85,38 @@ flowchart LR
     M --> U["LVGL-owned renderer"]
 ```
 
-Callbacks do constant, bounded work. Queue failure is reported without exposing
-private data and may not fall back to direct mutation. Controller-generated
-`local_complete`, `requeue`, and confirmation-expired events enter the same
-queue rather than bypassing the reducer/controller ordering.
+Callbacks do constant, bounded work and use only zero-wait queue sends. A
+callback queue drop increments a bounded diagnostic counter that the controller
+task reports later, without exposing private data or falling back to direct
+mutation. Controller-generated `candidate_ready`, `local_complete`, `requeue`,
+and confirmation-expired events enter the same queue rather than bypassing
+controller ordering.
 
-An intended snapshot contains at least domain state, offer generation,
-presentation kind (`DARK`, `OFFER`, or `SEALED`), keep-awake policy, and relevant
-monotonic deadline. The renderer never reads widgets to reconstruct state.
+One reusable, precreated `esp_timer` one-shot handle carries the current
+generation-tagged scheduled event. A transition snapshot stops the prior
+obligation; the following schedule effect, when present, updates and rearms the
+same handle. `ESP_ERR_INVALID_STATE` from stopping an already inactive one-shot
+is normal, while create/start/other stop failures are reported explicitly. If a
+callback was already dispatched across a rearm, timestamp, generation, and
+state/due validation make its event harmless.
+
+Each snapshot contains only domain state, offer generation, presentation kind
+(`DARK`, `OFFER`, or `SEALED`), and the sealed presentation's expiry when
+applicable. The renderer never reads widgets to reconstruct state.
 
 ## LVGL ownership
 
-- BSP display initialization occurs once at application startup.
+- Managed BSP display/touch initialization occurs once at application startup;
+  a null display or lock/timer failure stops before `UI_STARTED` is emitted.
 - The full-card short-click callback timestamps and enqueues a release; it does
   not recognize the gesture, transition the domain, start network work, or
   change widgets.
-- The renderer runs from the LVGL owner (for example, an LVGL timer that drains
-  a mailbox). Any initialization outside that task uses the official BSP display
-  lock exactly as documented.
+- The renderer runs from the LVGL-owned timer that drains the snapshot mailbox.
+  Initialization outside that task uses the official BSP display lock.
 - Object creation, label changes, style changes, screen loads, and deletion all
   stay in that owner. Controller and timer tasks never call LVGL.
-- The dark presentation is a fresh/cleared solid-black screen with no lingering
-  card or confirmation object.
+- The dark presentation cleans the screen and reapplies an opaque black
+  background, leaving no card or confirmation object.
 
 ## Gesture handling
 
@@ -111,28 +137,38 @@ duplicates cannot decide it twice.
 - Use a 64-bit monotonic clock; never wall-clock time.
 - Define `t0` only after the initial black UI is committed. Arm an offer-due
   event for `t0 + 3000 ms` carrying the ready/current generation.
-- On `OFFERED`, record `deadline = entered_at + 20000 ms`, publish
-  `keep_awake=true`, and arm the generation-tagged timeout.
+- On `OFFERED`, record `deadline = entered_at + 20000 ms`, publish the offer,
+  and arm the generation-tagged timeout on the single current timer.
 - A second tap is eligible only when its captured timestamp is strictly earlier
-  than the deadline. A timeout at or beyond the deadline wins the exact boundary.
+  than the deadline. Touch capture sets an in-flight release under the adapter
+  spinlock before its zero-wait queue send. The timer captures under the same
+  spinlock: if it observes a same-generation in-flight release strictly before
+  its due timestamp, it delegates timeout enqueue to that touch producer. The
+  touch producer then sends release first and timeout second. If it observes no
+  such release, any later capture is at or after the deadline. Queue APIs stay
+  outside the critical section, callbacks do bounded work, and the serialized
+  controller commits timeout directly with no grace period or settlement event.
+  A release at the exact deadline remains invalid regardless of producer order.
 - On `ABORTED`, cancel logically by advancing the generation, clear gesture and
-  confirmation state, publish dark/ready, and schedule another offer in 3 s.
-  Physical timer cancellation is an optimization; the generation check is the
-  correctness guard.
-- On `FULFILLED`, publish `SEALED`, schedule a controller event for about 1 s,
-  then publish `DARK` without changing the fulfilled domain result.
+  confirmation state, stop the current timeout, publish dark/ready, and rearm
+  the same handle for another offer in 3 s. Generation/state checks also reject
+  an event already queued or dispatched before rearm.
+- On `FULFILLED`, publish `SEALED`, schedule a controller event for exactly 1 s,
+  then publish `DARK` without changing the fulfilled domain result. The renderer
+  also refuses to render an expired sealed snapshot if its mailbox drain was
+  delayed.
 - On `DECLINED`, publish `DARK` immediately. A 10 s watchdog invariant is a
   final cap, not the normal target.
 
-Milestone one contains no general display power manager. Its keep-awake field
-still makes the offer policy explicit and testable; later electrical auto-off
-work must honor it.
+Milestone one contains no display auto-off manager or ordinary dark timer.
+`TIM-004` is therefore direct: the snapshot remains `OFFER` for the entire
+unresolved `OFFERED` state, and only a resolved outcome can project dark.
 
 ## Testing strategy
 
-Prefer a small host-runnable test target around the pure reducer and gesture/
-controller logic, with no board attached. Tests trace their names or comments to
-`FSM-*`, `TIM-*`, `ARCH-*`, and acceptance IDs. The required matrix includes:
+`tests/CMakeLists.txt` builds the real reducer and controller sources as a small
+host executable with no board dependency. Test names/comments trace to
+`FSM-*`, `TIM-*`, `ARCH-*`, `UI-*`, `VER-*`, and `AC-M1-02`. The matrix covers:
 
 - normal ready/offer/accept/local-fulfill exact-once flow;
 - 20 s ignore/decline and immediate dark projection;
@@ -140,9 +176,11 @@ controller logic, with no board attached. Tests trace their names or comments to
 - single taps and taps outside `OFFERED`;
 - 49/50/500/501 ms gesture boundaries;
 - tap at the offer deadline;
+- a second release strictly before versus exactly at the offer deadline;
 - duplicate tap, timeout, completion, and interruption events;
 - stale generation events and clearing a pending first tap; and
-- snapshot mapping, fixed copy, keep-awake, sealed timing, and dark output.
+- snapshot mapping, fixed copy, sealed timing, unresolved-offer presentation,
+  and dark output.
 
 The ESP-IDF build proves integration and compile compatibility only. Physical
 display copy/layout, real touch recognition, timing tolerance, black-screen
@@ -154,36 +192,40 @@ quality, and panel behavior require separately approved flash and observation.
 | --- | --- | --- |
 | Governance and product contract | Verified | Documents inspected in the bootstrap working tree; no firmware claim. |
 | Official upstream selection | Verified | Commit, toolchains, managed versions, paths, and Apache-2.0 obligations recorded in `docs/upstream.md`. |
-| Official baseline import | Required | No firmware files exist in the bootstrap commit. |
-| Domain reducer and controller | Required | Architecture only; no source or tests exist. |
-| LVGL card and dark presentation | Required | Architecture only; no source or physical evidence exists. |
-| Gesture/timing behavior | Required | Contract and test plan only. |
-| ESP-IDF build | Required | Not run because firmware has not been imported. |
-| Automated tests | Required | Not created or run. |
+| Official baseline import | Implemented / Unverified | Authorized files were copied/adapted from the exact commit; Apache-2.0 license and attribution are present. |
+| Domain reducer and controller | Implemented / Unverified | Real production sources pass host tests; physical scheduling is not implied. |
+| LVGL card and dark presentation | Implemented / Unverified | Three-presentation renderer compiles; no display observation was authorized. |
+| Gesture/timing behavior | Implemented / Unverified | Boundary, timeout, duplicate, stale-generation, and requeue host tests pass; real touch/timing remain unobserved. |
+| ESP-IDF build | Implemented / Unverified | Clean ESP-IDF 6.0.2 compilation resolves managed BSP 3.0.0 and LVGL 9.5.0; compilation is not board evidence. |
+| Automated tests | Implemented / Unverified | One CTest executable contains six named host suites; it compiles with strict warnings and passes against production reducer/controller sources. |
+| P-005 simplicity review | Verified | Cycle-two independent review inspected the corrected tree and reported no actionable findings; the orchestrator validated the result. |
 | Physical display/touch/timing | Required | Flash and hardware interaction are not authorized for the implementor. |
 
 ## Known gaps
 
-- The implementor must choose concrete source boundaries and a minimal
-  host-test harness without changing the contract.
-- The exact managed dependency graph/lock is unknown until ESP-IDF resolves it;
-  selected top-level versions are fixed in `docs/upstream.md`.
-- UI layout details beyond exact copy and states are intentionally open to the
-  smallest presentable implementation.
-- Synthetic interruption must have an internal injection seam and tests, but no
-  on-screen control.
-- No physical evidence can be collected in the authorized implementation cycle.
+- Display layout, physical touch-release behavior, black-screen quality, and
+  timing tolerances remain unobserved because no device action was authorized.
+- The official managed BSP dependency graph necessarily resolves board-level
+  codec and USB components, but `COMPONENTS main` limits the build graph and the
+  application has no audio, network, Bluetooth, OTA, sensor, or storage runtime
+  path.
+- Queue-capacity/drop handling, touch/timer producer ordering, and one-handle
+  stop/rearm behavior compile but have not been stress-observed on FreeRTOS
+  hardware.
+- The internal interruption seam and controller path exist and are tested, but
+  milestone one deliberately supplies no runtime producer or visible control.
 - Electrical display-off, battery draw, IMU, audio, and networking are later
   decisions, not partial milestone-one work.
 
 ## Spec-to-design traceability
 
-| Requirement | Design element / planned evidence |
+| Requirement | Implemented element / evidence |
 | --- | --- |
 | P-001 | Official BSP bootstrap and upstream pin target only this board. |
 | P-002 | Three-presentation renderer; no surrounding navigation component. |
 | P-003 | Architecture contains no network, persistence, or real-data component. |
 | P-004 | Scope audit plus complete diff/untracked-file review. |
+| P-005 | The fixed settlement event, eight-slot timer pool, and unused snapshot policy/deadline fields were deleted; the remaining bounded handshake exists only for the frozen timestamp-order requirement. |
 | UI-001 | `OFFER` snapshot and fixed-label renderer test. |
 | UI-002 | State-to-presentation projection test for all eight states. |
 | UI-003 | Single-tap controller tests assert no transition/snapshot change. |
@@ -203,15 +245,15 @@ quality, and panel behavior require separately approved flash and observation.
 | FSM-010 | Closed decision latch and duplicate-event tests. |
 | FSM-011 | Snapshot mailbox/render boundary inspection and mapping tests. |
 | TIM-001 | Monotonic UI-start/offer scheduling test; physical target deferred. |
-| TIM-002 | Recorded deadline and 20 s timeout test; physical target deferred. |
+| TIM-002 | Recorded 20 s deadline plus direct timeout controller test; physical target deferred. |
 | TIM-003 | 49/50/500/501 ms and single-tap expiry tests. |
-| TIM-004 | `keep_awake` snapshot assertion for the full `OFFERED` interval. |
+| TIM-004 | No auto-off/dark timer exists; `OFFERED` projects `OFFER` until resolution. |
 | TIM-005 | Confirmation-expired controller event and snapshot timing test. |
 | TIM-006 | Immediate decline-dark projection; physical latency deferred. |
 | TIM-007 | Controller watchdog/cap assertion and later physical observation. |
-| TIM-008 | 64-bit timestamps, strict deadline comparison, and stale token tests. |
+| TIM-008 | 64-bit timestamps, strict deadline comparison, source-level producer-order handshake, before/exact-deadline tests, and stale token tests. |
 | ARCH-001 | Pure reducer headers/source have no platform dependencies; host build. |
-| ARCH-002 | Callback source inspection and queue-boundary tests/fakes. |
+| ARCH-002 | Callback source inspection shows bounded capture/order bookkeeping and zero-wait queue sends only. |
 | ARCH-003 | LVGL-owner renderer and BSP-lock inspection. |
 | ARCH-004 | Single controller ownership and immutable snapshot interface. |
 | ARCH-005 | Callback inspection; no blocking/network symbols. |

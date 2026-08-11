@@ -1,0 +1,204 @@
+# Milestone-one Gemini review adjudication
+
+**Cycle-one date:** 2026-08-11
+
+**Cycle-two date:** 2026-08-11
+
+**Decision owner:** Sol Ultra orchestrator
+
+**Latest review state:** No actionable findings remain. The mechanical
+whitespace preflight correction is complete. Milestone one remains
+`Implemented / Unverified`, and user approval for the feature-branch commit and
+push is recorded.
+
+This document evaluates Gemini's manually returned reviews against the current
+`docs/idea.md`, `docs/spec.md`, implementation, host/build evidence, and the
+foundational simplicity requirement `P-005`. Gemini did not edit the repository.
+The orchestrator did not edit firmware or tests.
+
+## Cycle-one decision summary
+
+| Finding | Gemini severity | Adjudication | Action |
+| --- | --- | --- | --- |
+| G-001 — orphan timers exhaust eight slots | High | **Correctness claim rejected; P-005 subset accepted as Low** | Replace the pool with the smallest single-current-timer design, but do not claim the reported deadlock was reproduced. |
+| G-002 — 5 ms timeout settlement is not a guarantee | Medium | **Accepted as Medium; proposed FIFO-only correction rejected** | Remove the heuristic and make timestamp capture/enqueue ordering deterministic before committing timeout directly. |
+| G-003 — interruption pointer is unused | Low | **Rejected** | Retain the production interruption seam in the linked image. |
+| G-004 — visible-generation lock is redundant | Low | **Rejected** | Preserve synchronization required by the externally callable interruption seam and cross-task diagnostics. |
+| G-005 — host tests omit `main.c` | Low | **Rejected as a contract finding** | Do not add a FreeRTOS/LVGL mock framework; keep integration honestly unverified. |
+| O-001 — snapshot-only policy fields | Low | **Orchestrator-added and accepted under P-005** | Delete `keep_awake` and the copied offer deadline from the UI snapshot; enforce the current behavior directly. |
+
+## Detailed adjudication
+
+### G-001 — uncancelled timers and slot exhaustion
+
+**Decision:** Reject the High correctness finding and its reproduction. Accept
+only a narrower Low `P-005` simplification issue.
+
+Gemini's claimed four-cycle exhaustion omits the mandatory three-second delay
+between re-offers. Valid runtime interruption cycles cannot create offers faster
+than once every three seconds, while each stale offer timeout lives for twenty
+seconds. Therefore at most seven offer-timeout timers can overlap. While the
+candidate is `READY`, one additional offer-due timer can exist; after acceptance,
+one confirmation timer can exist. These mutually exclusive state obligations
+bound the pool at eight. Before the next re-offer would increase that count, the
+oldest twenty-second timeout has fired and released its slot. Timeout-commit
+scheduling occurs only at the current offer's deadline, by which point older
+generation timeouts have already expired. The reported permanent `READY` or
+`OFFERED` deadlock after four cycles is unsupported.
+
+The implementation still uses an array scan, eight timer handles, per-slot
+state, and a timer spinlock to represent a state machine that has only one
+current timed obligation. After the new `P-005` mandate, that machinery is not
+the smallest direct design. The correction cycle will collapse it to one
+reusable one-shot timer that is stopped/rearmed as the current state obligation
+changes. Generation/state checks must continue to reject an already-enqueued
+stale event. This is a simplicity correction, not acceptance of Gemini's High
+impact claim.
+
+### G-002 — fixed timeout-settlement window
+
+**Decision:** Accept the technical finding and Medium severity. Reject Gemini's
+suggested reliance on FIFO alone.
+
+`SEAL_TIMEOUT_SETTLE_MS == 5` merely increases the chance that a pre-deadline
+tap already in flight reaches the controller before timeout commits. There is no
+runtime guarantee that a producer cannot be preempted or delayed for more than
+five milliseconds between timestamp capture and queue insertion/processing.
+The reordered unit test inserts the tap immediately after the timeout and does
+not prove the bound. This conflicts with the frozen invariant that captured
+monotonic timestamps, rather than queue arrival order alone, resolve the race.
+It also adds a second timeout event, two controller fields, and another timer
+without establishing correctness, contrary to `P-005`.
+
+Gemini's proposed direct timeout based only on the existing FIFO is not
+accepted, because that would explicitly make correctness depend on queue
+arrival order. The bounded correction must remove the settlement event and
+make capture plus nonblocking enqueue ordering deterministic across the touch
+and timer producers (or use an equally small mechanism with a concrete proof).
+Once no earlier captured event can enter behind the timeout, direct serialized
+timeout commit is valid. Exact-deadline releases remain invalid.
+
+### G-003 — volatile interruption function pointer
+
+**Decision:** Reject.
+
+The pointer is not a speculative callable layer. `FSM-007` requires a synthetic
+interruption seam without a visible producer. The volatile assignment provides
+a live reference so linker garbage collection retains the otherwise uncalled
+global function for a debugger/test harness. The linked ELF and map contain both
+`s_interruption_seam` and `seal_runtime_inject_interruption`. Merely declaring a
+non-static function does not guarantee retention under function-section garbage
+collection. No correction is authorized for this finding.
+
+### G-004 — visible-generation synchronization
+
+**Decision:** Reject.
+
+The review considered only the LVGL touch and render callbacks. It omitted
+`seal_runtime_inject_interruption()`, which reads the visible generation through
+the same helper and may be invoked outside the LVGL task. The adapter mux also
+protects the callback-drop counter shared with the controller task. The state is
+therefore not exclusively single-threaded LVGL state. The correction cycle may
+reuse or simplify this synchronization while fixing producer ordering, but it
+must not delete synchronization based on Gemini's stated premise.
+
+### G-005 — lack of host coverage for `main/main.c`
+
+**Decision:** Reject as an actionable contract finding.
+
+`VER-002`, `VER-003`, and `AC-M1-02` require meaningful domain and controller
+tests, which compile the real production reducer/controller sources and pass.
+They do not require a host emulation of ESP-IDF, FreeRTOS queues/timers, the
+managed BSP, or LVGL. Adding such a mock layer solely to test `main.c` would add
+substantial demo-only test infrastructure and conflict with `P-005`. Runtime
+integration remains truthfully `Implemented / Unverified`; physical scheduling,
+display, and touch remain residual gaps. The accepted timer corrections still
+require focused production-source inspection and ESP-IDF compilation, not a new
+mock framework.
+
+### O-001 — unused snapshot policy fields
+
+**Decision:** Accept as a Low `P-005` finding added by the orchestrator's source
+inspection.
+
+`seal_snapshot_t.keep_awake` has no runtime consumer because milestone one has
+no application auto-off manager. The design describes it as a field that later
+power work must honor, which is precisely future-oriented scaffolding forbidden
+by `P-005`. The snapshot's copied `offer_deadline_ms` is likewise unused by the
+renderer; the controller's real deadline remains necessary. Both snapshot
+fields and their scaffold-only assertions should be deleted. `TIM-004` is
+satisfied directly: no ordinary auto-off or dark timer exists while the domain
+is `OFFERED`, and the snapshot projects `OFFER` for that entire unresolved
+state.
+
+## Required correction boundary
+
+The next Sol Extra High cycle is limited to:
+
+1. removing the 5 ms settlement event/state and establishing deterministic,
+   bounded producer timestamp/enqueue ordering before direct timeout commit;
+2. replacing the eight-slot timer pool with one reusable current one-shot timer
+   while preserving generation guards for already-enqueued stale events;
+3. deleting the unused `keep_awake` and copied offer-deadline snapshot fields;
+4. updating existing focused tests, `docs/design.md`, and the implementation
+   handoff truthfully; and
+5. rebuilding and rerunning hygiene checks without hardware or Git mutation.
+
+No other refactor, feature, requirement change, host integration framework,
+interruption-seam deletion, commit, push, staging, or device action is approved.
+
+## Cycle-two post-correction adjudication
+
+### Returned review result
+
+Gemini inspected the complete corrected candidate and cycle-one adjudication,
+reran the production reducer/controller host test target in `/private/tmp`, and
+reported **No actionable findings**. Its post-command status showed no tracked
+or staged mutation. It left physical display, touch, FreeRTOS timing, and panel
+behavior explicitly unverified.
+
+### Orchestrator validation
+
+The orchestrator independently inspected the actual corrected working tree and
+validated all accepted cycle-one corrections:
+
+- the 5 ms settlement input, fields, functions, and tests are absent;
+- touch and timeout producers use a bounded in-flight/deferred ordering
+  handshake with FreeRTOS queue calls outside the critical section;
+- one precreated one-shot `esp_timer` replaces the eight-slot pool;
+- old/new callback payload interleavings remain guarded by due timestamp,
+  generation, state, and decision checks;
+- snapshot-only `keep_awake` and copied deadline fields are absent; and
+- the retained interruption seam remains present in the linked ELF.
+
+The orchestrator reran the six named host suites in normal and
+AddressSanitizer/UndefinedBehaviorSanitizer configurations, confirmed the
+ESP-IDF 6.0.2 integration build with managed BSP 3.0.0 and LVGL 9.5.0, inspected
+official ESP Timer stop/start/callback semantics, confirmed required ELF
+symbols, and reran diff, staged-file, requirement-ID, generated-file, excluded-
+path, and credential checks. These non-hardware checks passed.
+
+The cycle-two review's residual-gap text names a CST816T touch controller. That
+name is factually corrected here: the selected official board/BSP uses
+**CST9217**. This does not affect a finding or the valid conclusion that physical
+touch behavior remains unverified.
+
+The cycle-two prompt explicitly challenged the fact that an at/after-deadline
+tap or interruption can cause the controller to apply the already-due timeout.
+No finding was returned. The orchestrator agrees: such an input is never
+accepted as a tap/interruption decision, produces only the mandatory timeout
+outcome, and does not add a tap response or dialogue. No settlement machinery is
+required.
+
+### Final review decision
+
+- No accepted **Blocker**, **High**, **Medium**, or **Low** findings remain.
+- `P-005` correction review is complete and verified by independent inspection.
+- `AC-M1-01`, `AC-M1-02`, `AC-M1-03`, and `AC-M1-05` have satisfactory
+  non-hardware evidence.
+- `AC-M1-04` and all physical display, touch, scheduling, black-screen, and
+  panel claims remain **Required** and unverified.
+- Overall milestone status remains **Implemented / Unverified**.
+- The working tree is eligible for a feature-branch commit proposal only. No
+  staging, commit, push, PR, merge, or hardware action is authorized until the
+  user explicitly approves the applicable action.

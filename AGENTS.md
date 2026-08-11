@@ -29,6 +29,13 @@ Work on one concrete vertical slice at a time. Support only the
 ESP32-S3-Touch-AMOLED-1.75C. Make the smallest direct change that satisfies the
 approved slice, and preserve unrelated work.
 
+Demo simplicity is a foundational invariant. Prefer deleting or reducing code
+over adding abstraction, indirection, generalized infrastructure, or speculative
+extensibility. Every nontrivial layer, queue, timer mechanism, or reusable
+framework must be necessary for a current requirement and simpler than the
+direct alternative. Avoidable complexity is a contract defect, not a style
+preference.
+
 ## Roles
 
 - The Sol Ultra orchestrator owns product interpretation, requirements,

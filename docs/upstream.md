@@ -24,6 +24,10 @@ Milestone one therefore pins the exact managed BSP version **3.0.0** and LVGL
 version **9.5.0**. The implementation must use the managed component; it must
 not vendor the complete upstream repository or a custom BSP.
 
+Foundational simplicity rule: import only files needed by the current slice,
+remove unused example/demo machinery, and prefer less adapted code over a
+generalized foundation. Upstream availability never justifies speculative code.
+
 ## Authorized import map
 
 No upstream source is present in the bootstrap commit. The first implementor is
