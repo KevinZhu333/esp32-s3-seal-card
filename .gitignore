@@ -1,0 +1,32 @@
+# ESP-IDF outputs and generated local configuration
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+compile_commands.json
+flasher_args.json
+*.bin
+*.elf
+*.map
+
+# Test and tooling outputs
+.pytest_cache/
+coverage/
+*.gcda
+*.gcno
+*.gcov
+
+# Local editors and operating-system metadata
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Credentials and operator-owned configuration
+.env
+.env.*
+!.env.example
+secrets/
+credentials/
+*.key
+*.pem
