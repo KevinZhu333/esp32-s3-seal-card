@@ -1,116 +1,178 @@
-# Milestone-two implementation result
+# M3 transport-boundary correction result
 
 ## Outcome
 
-**Implemented / Unverified.** The bounded M2 terminal-output action is
-implemented with no adjacent power feature. Inspection, unchanged host tests,
-sanitizers, and a clean ESP-IDF build pass. No hardware action or electrical
-measurement was performed, so this result does not claim electrical dark,
-panel-off, sleep, rail-off, or lower power.
+**Implemented / Unverified.** The bounded correction for `O-M3-001` through
+`O-M3-004` is implemented. It affects `P-003`, `P-005`, `FSM-008`, `FSM-012`,
+`TIM-002`, `ARCH-002`, `NET-005`, `NET-006`, `MSG-003`, `VER-012`, `VER-013`,
+and `AC-M3-05`. Strict and sanitizer host suites, the unchanged Node.js 24
+loopback suite, and a fresh ESP-IDF 6.0.2 build pass. Platform behavior has
+source-inspection and compilation evidence only; `AC-M3-05` remains
+**Required**.
 
-## Scope and traceability
+## Correction
 
-The result addresses DEC-014–DEC-020, P-005, PWR-001–PWR-005, ARCH-003,
-ARCH-007–ARCH-008, SEC-001–SEC-004, VER-001, VER-004–VER-008, and
-AC-M2-01–AC-M2-05. AC-M2-03 and AC-M2-04 remain unexecuted physical gates;
-AC-M2-05 therefore caps status at `Implemented / Unverified`.
+- `O-M3-001`: `main/main.c` now classifies public WebSocket control opcodes
+  before application admission. PING and PONG return without an application,
+  domain, UI, result, or terminal side effect. CLOSE enters the existing
+  connection-loss path; the terminal gate prevents duplicate expiry/outcome.
+  Keepalive and endpoint auto-pong settings are unchanged.
+- `O-M3-002`: pre-admission malformed, binary, fragmented/incomplete,
+  oversized, or unequal application data stops the run terminal and dark via
+  an owner wake, without reducer or LVGL input. After the exact offer is
+  admitted, every later application frame, including a repeated exact offer,
+  is ignored at the boundary. A real later disconnect still expires only an
+  admitted unresolved `READY` or `OFFERED` candidate.
+- `O-M3-003`: a failed sole `NETWORK_READY` enqueue releases its start-signal
+  reservation and marks the run terminal. Callback and owner expiry sends
+  reserve the current generation around the zero-wait send and release that
+  reservation on failure. The existing owner retries while draining the same
+  queue. While terminal expiry is pending for an admitted `READY`/`OFFERED`
+  candidate, the owner discards non-current-expiry work, preventing a full-
+  queue disconnect from proceeding to offer, decline, or result send. A failed
+  candidate-ready enqueue remains dark and terminal. No queue, task, timer,
+  retry layer, connection manager, or blocking callback send was added.
+- `O-M3-004`: `docs/design.md` now reflects the deleted production synthetic-
+  interruption seam while preserving the frozen controller behavior/tests,
+  removes the duplicated test-matrix statement, and separates host execution
+  of reducer/controller/protocol from source/build evidence for `main/main.c`.
 
-Files changed by this implementation session:
+## Keepalive reproduction and corrected boundary
 
-- `main/main.c`: 5 production lines added, 0 deleted; the only firmware change.
-- `docs/design.md`: actual M2 architecture, checks, status, and gaps.
-- `docs/handoffs/implementation-result.md`: replaced with this concise M2
-  handoff.
+Exact resolved source inspection reproduced the defect before correction:
 
-The pre-existing orchestrator governance candidate was preserved. No test,
-domain, controller, interface, manifest, lock, partition, defaults, build
-structure, or toolchain file changed.
+- `managed_components/espressif__esp_websocket_client/esp_websocket_client.c`
+  defines the ten-second default at line 36, maps a zero configured interval
+  to that default at lines 462-465, dispatches DATA before control handling at
+  lines 1099-1108, clears the pong-wait state after dispatch at lines
+  1148-1149, and sends connected-state PING at lines 1282-1312.
+- `cloud/node_modules/ws/lib/websocket-server.js` lines 69-71 default
+  `autoPong` to true; `cloud/node_modules/ws/lib/websocket.js` lines 1248-1252
+  reply to PING with PONG.
+- The pre-correction application passed every DATA opcode through exact offer
+  admission, so the valid PONG was rejected and could queue candidate expiry
+  about ten seconds after connection, roughly seven seconds after the offer
+  appeared and before its twenty-second deadline.
 
-## Mechanism and exactly-once basis
+The corrected `main/main.c` lines 206-231 classify PING/PONG/CLOSE first and
+gate later application data. Lines 251-269 retain allocation-free exact
+admission and make admission-enqueue failure terminal without a visible
+candidate. Lines 111-147 and 695-721 roll back failed expiry reservations;
+lines 803-818 prioritize terminal expiry over already queued non-expiry work.
+The public `esp_transport_ws.h` opcodes are used; no managed/private header or
+local heartbeat mechanism was added.
 
-`render_snapshot()` already runs only when `ui_timer_callback()` detects a
-presentation change (or a new offer generation). Its existing `DARK` case first
-renders opaque black, then directly calls `bsp_display_backlight_off()` only
-when the snapshot state is `FULFILLED` or `DECLINED`. The BSP return is checked
-in that expression; failure emits one fixed non-private error and has no retry,
-restart, recovery, or domain effect.
+## Exact correction files and line delta
 
-Initial `DRAFT`/`READY` dark never crosses the presentation-change gate.
-`ABORTED` crosses it but fails the resolved-state predicate, and the following
-requeue remains dark. `DECLINED` crosses once from `OFFER` to `DARK`.
-`FULFILLED` crosses once from `SEALED` to `DARK`, including a delayed first drain
-that projects an expired sealed snapshot directly as dark. After rendering,
-the existing gate records `DARK`, so later polls cannot repeat the call. No new
-flag, field, state, event, effect, helper, task, queue, timer, manager, callback,
-interface, mock, or wake path was added.
+Production/test correction delta:
 
-## Verification results
+| File | Added | Deleted |
+| --- | ---: | ---: |
+| `main/main.c` | 91 | 23 |
+| Production total | **91** | **23** |
+| Tests | **0** | **0** |
 
-- Strict host suite: fresh `/private/tmp/seal-card-m2-host.ljMoci`; configure,
-  clean build, and CTest passed 1/1 with unchanged tests.
-- ASan/UBSan suite: fresh
-  `/private/tmp/seal-card-m2-sanitizer.b6TgWf`; configure, clean build, and CTest
-  passed 1/1 with unchanged tests and no sanitizer diagnostic.
-- ESP-IDF: the requested `fullclean` and clean build passed with ESP-IDF 6.0.2,
-  managed Waveshare BSP 3.0.0, and LVGL 9.5.0. A first sandboxed configure was
-  denied access to the macOS process list; its ignored partial `build/` was
-  inspected and recoverably moved to
-  `/private/tmp/seal-card-m2-failed-build.ugP9W3/build` before the successful
-  clean rerun outside the sandbox.
-- Linked symbol: ELF `nm` reports `4200b9fc T
-  bsp_display_backlight_off`; the map shows `main.c.obj` pulls it from the
-  managed Waveshare BSP.
-- Component/configuration: `dependencies.lock`, `main/idf_component.yml`,
-  `sdkconfig.defaults`, `partitions.csv`, and both CMake files are unchanged.
-- Whitespace: tracked and per-untracked-file checks pass without diagnostics.
-- Repository/generated-file inspection: the only generated project outputs are
-  ignored `build/`, `managed_components/`, and `sdkconfig`; none is tracked or
-  included in the candidate.
-- Non-disclosing hygiene scan: no candidate credential, token, private
-  endpoint, generated `sdkconfig`, forbidden-project material, or excluded M2
-  mechanism was found.
+Documentation correction delta:
+
+| File | Added | Deleted |
+| --- | ---: | ---: |
+| `docs/design.md` | 44 | 27 |
+| `docs/handoffs/implementation-result.md` | 117 | 128 |
+
+No endpoint, dependency, manifest, lockfile, Kconfig, partition, generated
+configuration default, domain/controller/protocol behavior, visible card,
+gesture/timing behavior, M2 behavior, or test source changed in this correction.
+
+## Verification
+
+- Strict production-source host suite: fresh
+  `/private/tmp/seal-card-m3-fix-host.lddrQC`; configure, clean build, and
+  CTest passed 1/1. It compiles/runs production reducer, controller, and
+  protocol only, not `main/main.c`.
+- ASan/UBSan suite: fresh `/private/tmp/seal-card-m3-fix-san.6NjcQn`;
+  configure, clean build, and CTest passed 1/1 with no sanitizer diagnostic.
+- Unchanged endpoint suite: exact Node.js `v24.16.0`; six loopback-only tests
+  passed 6/6. The sandbox initially denied loopback listen with `EPERM`; the
+  identical command passed with loopback permission. No public endpoint was
+  contacted.
+- Clean out-of-tree ESP-IDF build: fresh
+  `/private/tmp/seal-card-m3-fix-idf.zTpXZt`; ESP-IDF 6.0.2 completed 1819/1819
+  steps. The image is `0x15a2a0` bytes with 83% of the smallest app partition
+  free. A first sandbox-only attempt was blocked by `psutil` system inspection;
+  the fresh permitted rerun passed.
+- Non-disclosing configuration inspection confirmed all four M3 generated
+  values empty, Wi-Fi NVS storage disabled, and the certificate bundle enabled.
+  Build/lock evidence resolves BSP 3.0.0, LVGL 9.5.0, managed WebSocket client
+  1.8.0, and `ws` 8.21.0; the linked map contains the corrected callback,
+  protocol admission, result send, Wi-Fi, and certificate-bundle paths.
+- Final source reasoning confirms a default PONG returns before application
+  admission, a post-admission repeat returns before expiry, and any failed
+  expiry enqueue releases the marker for owner retry.
+- `git diff --check` passed. Each of the eight untracked text files produced
+  the expected `git diff --no-index --check` exit 1 with no diagnostic.
+- Tracked, untracked, and ignored state was inspected non-disclosingly for
+  credentials/private endpoints, generated configuration, certificates/keys,
+  build products, `node_modules`, forbidden-project material, dependency drift,
+  and excluded deployment/retry/persistence mechanisms. No candidate problem
+  was found. Ignored outputs are only `build/`, `managed_components/`,
+  `sdkconfig`, and `cloud/node_modules/`.
 
 ## Checks not run and remaining gaps
 
-No flash, erase, repartition, port selection, device connection, serial monitor,
-Gemini/Antigravity review, commit, push, or PR occurred. AC-M2-03 physical
-presentation, every physical timing/gesture boundary, and AC-M2-04 external
-three-by-three board-input measurement were not run. The BSP call is only a
-brightness-zero request; source, tests, linking, and compilation are not display
-or power evidence.
+No deployment, public hostname, cloud-account action, TLS hosting, DNS,
+firewall/router/access-point or operator-network change, real credential,
+device connection, serial-port selection, flash, erase, repartition, monitor,
+hardware gesture/timing observation, or physical WSS journey occurred. No
+Gemini/Antigravity review occurred.
 
-Reset or power cycle is assumed to use the existing BSP startup brightness
-initialization; the application adds no backlight-on or wake call. The
-implementor found a pre-existing governance mismatch for orchestrator
-adjudication: `dependencies.lock` and the clean build resolve transitive
-`espressif/esp_lcd_co5300` 2.1.0, while the uncommitted `docs/upstream.md`
-candidate said 1.0.1. This did not change the required BSP 3.0.0/LVGL 9.5.0
-pins or public-call availability, and the implementor did not edit that file.
-
-## Orchestrator pre-review reconciliation
-
-After this handoff, the orchestrator independently checked the tracked lock at
-`dependencies.lock:46-59`, the resolved managed component manifest, and the
-successful build tree. All identify `espressif/esp_lcd_co5300` 2.1.0. The
-orchestrator corrected only that factual version in `docs/upstream.md`; no
-firmware, test, dependency, lock, configuration, or build input changed.
+Therefore M3 remains **Implemented / Unverified**. Platform queue scheduling,
+Wi-Fi association, certificate validation, deployed WSS exchange, display,
+touch, exact physical timing, and returned hardware outcome are not inferred
+from host tests, loopback tests, source inspection, or compilation.
+`AC-M3-05` remains **Required**.
 
 ## Final repository state
 
-- Path: `/Users/starspulse/myProject4`
-- Branch: `codex/m2-electrical-dark`
-- Origin fetch/push:
+- Path/top level: `/Users/starspulse/myProject4`
+- Branch: `codex/m3-wss-cloud-offer`
+- Base/HEAD: `fcd3e122579a6a18066fbc009fb3e62c246c1437`
+- Only origin, fetch and push:
   `https://github.com/KevinZhu333/esp32-s3-seal-card.git`
 - Index: empty; nothing staged
-- Complete dirty-tree list:
+- Complete dirty tree:
+  - modified `.gitignore`
+  - modified `AGENTS.md`
+  - modified `CMakeLists.txt`
+  - modified `README.md`
+  - modified `dependencies.lock`
   - modified `docs/design.md`
+  - modified `docs/handoffs/gemini-review-prompt.md`
   - modified `docs/handoffs/implementation-result.md`
   - modified `docs/handoffs/implementor-prompt.md`
   - modified `docs/idea.md`
+  - modified `docs/reviews/review-adjudication.md`
   - modified `docs/spec.md`
   - modified `docs/upstream.md`
+  - modified `main/CMakeLists.txt`
+  - modified `main/idf_component.yml`
   - modified `main/main.c`
-  - untracked `docs/handoffs/m2-decision-draft.md`
+  - modified `main/seal_controller.c`
+  - modified `main/seal_controller.h`
+  - modified `main/seal_domain.c`
+  - modified `main/seal_domain.h`
+  - deleted `main/seal_runtime.h`
+  - modified `sdkconfig.defaults`
+  - modified `tests/CMakeLists.txt`
+  - modified `tests/test_seal.c`
+  - untracked `cloud/package-lock.json`
+  - untracked `cloud/package.json`
+  - untracked `cloud/server.js`
+  - untracked `cloud/server.test.js`
+  - untracked `docs/handoffs/m3-decision-draft.md`
+  - untracked `main/Kconfig.projbuild`
+  - untracked `main/seal_protocol.c`
+  - untracked `main/seal_protocol.h`
 
-No manual handoff is implied; this result is ready for the user to carry back
-to the Sol Ultra orchestrator.
+Nothing was staged, committed, pushed, deployed, flashed, or run against
+hardware. No manual handoff is implied; this correction result is ready for the
+user to carry back to the Sol Ultra orchestrator.

@@ -1,22 +1,29 @@
-# Gemini Antigravity review prompt — M2 physical-evidence documentation
+# Gemini Antigravity review prompt — M3 correction cycle two
 
-You are the independent, read-only Gemini reviewer for the standalone
-ESP32-S3-Touch-AMOLED-1.75C seal-card repository open in Antigravity.
+You are the independent, read-only Gemini reviewer for the corrected M3
+one-off WSS seal-card candidate open in Antigravity.
 
-The Sol Ultra orchestrator remains the decision maker. Do not edit files, run a
-formatter that writes, stage, commit, push, create a PR, change requirements,
-alter remotes, connect to or reset hardware, open a serial port, flash, erase,
-or resolve your own findings. The user will manually carry your complete output
-back to the orchestrator. Preparing this prompt does not mean this review has
-already occurred.
+The Sol Ultra orchestrator remains the decision maker. The first M3 review
+returned no findings, but orchestrator source adjudication identified
+`O-M3-001` through `O-M3-004`. A manually opened Sol Extra High task has now
+implemented a bounded correction. Review the actual current repository; do not
+assume either the prior no-findings result or the correction handoff is right.
 
-Demo simplicity is foundational under `P-005`. Do not demand additional
-firmware, tests, mocks, logging, or infrastructure for this evidence-only
-documentation review unless a concrete current contract defect requires it.
+Do not edit files, run a formatter that writes, stage, commit, push, create a
+PR, change requirements, alter remotes, deploy, create cloud resources, change
+DNS or operator network settings, use real credentials, connect to hardware,
+open a serial port, flash, erase, or resolve your own findings.
 
-## 1. Repository boundary
+Demo simplicity is a foundational requirement under `P-005`. Prefer deletion
+and direct control flow. Do not reward generalized protocol layers, connection
+managers, additional tasks/queues/timers, blocking callbacks, retries,
+reconnects, acknowledgements, persistence, mocks, or future-proofing. Do not
+request more machinery unless a concrete current requirement cannot otherwise
+be met.
 
-Run these read-only checks before review:
+## 1. Mandatory repository boundary
+
+Run these read-only checks first:
 
 ```sh
 pwd -P
@@ -26,194 +33,257 @@ git rev-parse HEAD
 git remote -v
 git status --short --branch
 git diff --cached --name-status
+git diff --name-status
 git diff --stat
 git diff
 git ls-files --others --exclude-standard
+git status --short --ignored
 git diff --check
 ```
 
 Require:
 
-- checkout `/Users/starspulse/myProject4`;
-- branch `codex/m2-electrical-dark`;
-- `HEAD` `20a699b50304de48b4730f92c603cf9e387f3ab8`;
+- checkout and top level `/Users/starspulse/myProject4`;
+- branch `codex/m3-wss-cloud-offer`;
+- base/current `HEAD` `fcd3e122579a6a18066fbc009fb3e62c246c1437`;
 - only `origin`
   `https://github.com/KevinZhu333/esp32-s3-seal-card.git` for fetch and push;
 - empty index; and
 - no inspection or use of `/Users/starspulse/myProject3` or its forbidden
   remote.
 
-The expected candidate is:
+The expected full candidate is exactly:
 
-- modified `docs/design.md`;
-- modified `docs/handoffs/gemini-review-prompt.md`;
-- modified `docs/handoffs/implementation-result.md`;
-- modified `docs/handoffs/implementor-prompt.md`;
-- modified `docs/idea.md`;
-- modified `docs/reviews/physical-verification.md`;
+- modified `.gitignore`, `AGENTS.md`, `CMakeLists.txt`, `README.md`, and
+  `dependencies.lock`;
+- modified `docs/design.md`, `docs/idea.md`, `docs/spec.md`, and
+  `docs/upstream.md`;
+- modified `docs/handoffs/gemini-review-prompt.md`,
+  `docs/handoffs/implementation-result.md`, and
+  `docs/handoffs/implementor-prompt.md`;
 - modified `docs/reviews/review-adjudication.md`;
-- modified `docs/spec.md`;
-- modified `docs/upstream.md`;
-- modified `main/main.c`; and
-- untracked `docs/handoffs/m2-decision-draft.md`.
+- modified `main/CMakeLists.txt`, `main/idf_component.yml`, `main/main.c`,
+  `main/seal_controller.c`, `main/seal_controller.h`, `main/seal_domain.c`, and
+  `main/seal_domain.h`;
+- deleted `main/seal_runtime.h`;
+- modified `sdkconfig.defaults`;
+- modified `tests/CMakeLists.txt` and `tests/test_seal.c`;
+- untracked `cloud/package.json`, `cloud/package-lock.json`, `cloud/server.js`,
+  and `cloud/server.test.js`;
+- untracked `docs/handoffs/m3-decision-draft.md`; and
+- untracked `main/Kconfig.projbuild`, `main/seal_protocol.c`, and
+  `main/seal_protocol.h`.
 
-Stop and report a review limitation if the boundary, remote, branch, index, or
-candidate differs. For the untracked text file, `git diff --no-index --check
-/dev/null docs/handoffs/m2-decision-draft.md` should exit 1 with no output.
-Rerun status at the end and confirm that review changed nothing.
+Expected ignored local outputs are `build/`, `managed_components/`, generated
+`sdkconfig`, and `cloud/node_modules/`; none may be tracked. Stop and report a
+review limitation if checkout, branch, base, remote, index, or candidate
+differs. Run `git diff --no-index --check /dev/null FILE` for each untracked
+text file; exit 1 with no diagnostic is the expected clean-new-file result.
+Rerun status at the end and confirm the review changed nothing.
 
-## 2. Review scope and sources
-
-This is the second M2 review. The first independent implementation review found
-no actionable findings. This pass reviews the post-review adjudication and
-physical-evidence truth only. It must not reopen adjudicated style preferences
-or require a firmware correction without a new concrete defect.
+## 2. Sources of truth and complete inspection surface
 
 Read completely:
 
 - `AGENTS.md` and `GEMINI.md`;
 - `docs/idea.md`, `docs/spec.md`, `docs/design.md`, `docs/upstream.md`, and
   `docs/workflow.md`;
-- `docs/reviews/review-adjudication.md`;
-- `docs/reviews/physical-verification.md`;
-- `docs/handoffs/m2-decision-draft.md`;
+- `docs/handoffs/m3-decision-draft.md`;
 - `docs/handoffs/implementor-prompt.md` and
   `docs/handoffs/implementation-result.md`;
+- `docs/reviews/review-adjudication.md`, especially
+  “Milestone-three implementation review — cycle one”;
 - the complete diff and every untracked file;
-- `main/main.c` and the relevant domain/controller headers only as needed to
-  validate documentation claims;
-- `dependencies.lock` and `main/idf_component.yml`; and
-- the resolved managed BSP brightness functions only as needed to validate the
-  public-API and logging claims.
+- every current candidate file under `main/`, `tests/`, and `cloud/`;
+- root/main CMake files, `sdkconfig.defaults`, `main/Kconfig.projbuild`,
+  `main/idf_component.yml`, and `dependencies.lock`;
+- resolved read-only `esp_websocket_client` 1.8.0 source/header/license under
+  `managed_components/espressif__esp_websocket_client/`;
+- the public ESP-IDF 6.0.2 `esp_transport_ws.h` used for opcode constants; and
+- installed read-only `ws` 8.21.0 manifest/license and its PING auto-PONG path.
 
-Confirm that `main/main.c` still has only the previously reviewed five added
-production lines and that no firmware, test, dependency, configuration, or
-build-structure correction was made after the first review. Do not invoke the
-board. Rebuilding is unnecessary for this documentation-only pass; if you run
-host checks, use a fresh temporary directory and do not modify the checkout.
+The accepted correction IDs are `O-M3-001`–`O-M3-004`. Review them against
+`P-003`–`P-005`, `FSM-008`, `FSM-012`, `TIM-002`, `ARCH-001`–`ARCH-006`,
+`ARCH-009`–`ARCH-011`, `NET-001`–`NET-008`, `MSG-001`–`MSG-005`,
+`CLD-001`–`CLD-006`, `SEC-001`–`SEC-007`, `VER-009`–`VER-013`, and
+`AC-M3-01`–`AC-M3-05`. Also verify frozen M1/M2 gesture, timeout,
+interruption/requeue, LVGL ownership, privacy, and terminal-brightness behavior.
 
-## 3. Supplied evidence boundary
+The correction handoff reports a production-only delta of `+91/-23` in
+`main/main.c`, zero test-source changes, and documentation-only changes in
+`docs/design.md` and the result handoff. No endpoint, dependency, manifest,
+lock, Kconfig, partition, defaults, domain/controller/protocol, card, gesture,
+or M2 behavior was intended to change during this correction.
 
-Treat the following as manually returned evidence to check for attribution,
-internal consistency, contract alignment, and overclaiming. You cannot
-independently reproduce the physical observations in this read-only review.
+## 3. Independent non-hardware verification
 
-### Pre-action and image facts
+You may run these commands without modifying the checkout. Do not install or
+update anything.
 
-- The orchestrator reconfirmed the isolated checkout, correct branch and
-  remote, empty index, complete diff, one USB serial port, ESP32-S3 revision
-  0.2, 8 MB PSRAM, and 32 MB flash.
-- The reviewed M2 application binary is 658,272 bytes, identifies as ESP32-S3
-  with a 32 MB image setting, embeds project `offline_seal_card`, version
-  `20a699b-dirty`, and ESP-IDF 6.0.2, and has SHA-256
-  `01373385bb3ca0a1851158dfa09ad4621594833049fe2c26eb13af3e7bbfe159`.
-- The installed app first booted as exact M1 version `e046e2c`; the plan
-  therefore reused it without a baseline flash.
-- The user observed the M1 timeout journey with the battery disconnected and
-  one USB power source: initial black, offer, timeout back to black, and no
-  unexpected behavior.
+### Strict host suite
 
-### Authorized M2 device action
+```sh
+m3_c2_host="$(mktemp -d /private/tmp/seal-card-m3-c2-gemini-host.XXXXXX)"
+cmake -S tests -B "$m3_c2_host" -DCMAKE_BUILD_TYPE=Debug
+cmake --build "$m3_c2_host" --clean-first --parallel
+ctest --test-dir "$m3_c2_host" --output-on-failure
+"$m3_c2_host/seal_card_tests"
+```
 
-- The orchestrator application-flashed only the reviewed M2 image at
-  `0x10000`.
-- The flasher necessarily erased sectors only in the application image range,
-  wrote 658,272 bytes, and verified the written-data hash.
-- There was no erase-all, bootloader write, partition-table write, NVS/storage
-  write, network change, firmware edit, staging, commit, push, PR, or merge.
-- M2 boot reported the matching application identity, ESP-IDF 6.0.2, CO5300
-  2.1.0, and successful CST9217/LVGL initialization.
+### ASan/UBSan host suite
 
-### Tool-observed bounded runs
+```sh
+m3_c2_san="$(mktemp -d /private/tmp/seal-card-m3-c2-gemini-san.XXXXXX)"
+cmake -S tests -B "$m3_c2_san" -DCMAKE_BUILD_TYPE=Debug \
+  '-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer' \
+  '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'
+cmake --build "$m3_c2_san" --clean-first --parallel
+ctest --test-dir "$m3_c2_san" --output-on-failure
+```
 
-- Every monitored resolved M2 run emitted exactly one managed-BSP `Backlight
-  off` information event.
-- The success run's terminal-touch interval emitted no second event.
-- No application error, panic, unexpected restart, callback-drop report,
-  timer/queue failure, or brightness-off failure appeared in the bounded
-  windows.
+These suites execute production reducer/controller/protocol code but do not
+compile or execute `main/main.c`. Do not infer platform queue/callback behavior
+from their result and do not add a mock platform.
 
-Raw serial logs and unique device identifiers are intentionally excluded from
-the repository. Do not require their inclusion merely for review convenience.
-Check that the record identifies these statements as tool observations rather
-than independent Gemini evidence.
+### Unchanged Node.js 24 loopback endpoint
 
-### User-observed M2 behavior
+```sh
+cd /Users/starspulse/myProject4/cloud
+env PATH=/Users/starspulse/.nvm/versions/node/v24.16.0/bin:/usr/bin:/bin node --version
+env PATH=/Users/starspulse/.nvm/versions/node/v24.16.0/bin:/usr/bin:/bin npm test
+```
 
-The user reported:
+The test may bind only `127.0.0.1`. Do not run `npm install`, expose a public
+port, use a real token, or contact a deployed endpoint.
 
-- timeout run: initial black; offer after about three seconds; the full offer
-  visible until timeout; complete terminal darkness; no truncation, flash,
-  residual frame, flicker, dialogue, restart, or unexpected behavior;
-- success run: normal offer; one single tap did nothing; a later double-tap
-  showed `Sealed` for about one second; complete terminal darkness; three
-  touches on the terminal-dark screen did nothing; no visual anomaly or other
-  unexpected behavior;
-- reset from terminal dark: initial black, a normally visible offer, later
-  timeout back to dark, and no unexpected behavior; and
-- full power removal from terminal dark: battery disconnected, only USB power
-  removed for five seconds, then the same cable reconnected; initial black and
-  a normally visible offer returned with no unexpected behavior.
+### Existing current ESP-IDF evidence
 
-These observations may support qualitative `AC-M2-03` and restart behavior.
-They must not be presented as instrumented timing proof or as a universal proof
-that a completed panel flush always precedes the brightness command.
+The correction's fresh ESP-IDF 6.0.2 output is under
+`/private/tmp/seal-card-m3-fix-idf.zTpXZt` if still available. Inspect it
+read-only and optionally run its current Ninja target. Do not print generated
+configuration values. If absent, report the limitation rather than treating it
+as a code defect or changing the checkout.
 
-### Electrical-measurement limitation
+The Sol Ultra orchestrator independently observed:
 
-The user clarified that no inline USB power meter existed. No voltage, current,
-energy, 30-second samples, instrument model/accuracy, mean, or percentage
-reduction was collected for M1 or M2.
+- strict host CTest pass and all eight named tests passing;
+- ASan/UBSan CTest pass with no diagnostic;
+- Node.js 24.16.0 loopback pass, 6/6 tests, after granting loopback bind
+  permission (an initial sandbox-only attempt failed with `EPERM`);
+- current ESP-IDF artifact check with `seal_card.bin` size `0x15a2a0`, 83% of
+  the smallest app partition free, and linked callback, protocol, Wi-Fi, WSS
+  send, and certificate-bundle paths;
+- all four generated M3 configuration names empty, Wi-Fi NVS disabled, and the
+  ESP certificate bundle enabled;
+- artifact SHA-256 values:
+  - ELF `7ca74729435b12650ac33cec6ab8a344d8f796e03ba9aa267f6f69eb704cde46`;
+  - BIN `4a3c8d2b25727a32f743ff26670262b794bfbfde8d2e789482b027a66459f3fe`;
+  - MAP `3aa8870af5697fe155983ee0e10433e71ce33515f31812a424b6ecd4e71d18ee`;
+- clean tracked/untracked whitespace checks; and
+- no tracked generated output, candidate private-key file, implementation
+  reference to the forbidden project, or nonempty M3 value in build evidence.
 
-Under `VER-007`, `VER-008`, `AC-M2-04`, and `AC-M2-05`:
+These are compile/test/inspection facts only. They do not prove callback
+interleavings, queue saturation behavior, Wi-Fi association, TLS, public WSS,
+display/touch, or a returned physical outcome.
 
-- no electrical comparison was performed;
-- `AC-M2-04` remains Required and unverified;
-- this is unavailable evidence, not a performed comparison below threshold, so
-  M2 is not `Blocked` on that basis;
-- overall M2 remains `Implemented / Unverified`; and
-- brightness zero must not be called electrical dark, panel-off, sleep,
-  rail-off, or proven lower power.
+## 4. Required correction review questions
 
-## 4. Review questions
+Prioritize concrete defects over style. Review at least the following:
 
-Prioritize real defects over wording taste. Determine whether:
+1. **Default keepalive path (`O-M3-001`):** Reconfirm from exact resolved
+   sources that the managed client sends its default ten-second PING, `ws`
+   auto-replies PONG, and the client dispatches control DATA before internal
+   handling. Prove that PING and PONG now return without application admission,
+   terminal signaling, domain/UI mutation, or result mutation, while built-in
+   handling still continues after the callback.
+2. **CLOSE semantics:** Trace CLOSE DATA followed by the managed client's clean
+   close/CLOSED/DISCONNECTED sequence. Verify exactly one effective admitted,
+   pre-decision expiry; no duplicate outcome; no incorrect post-decision state
+   replacement; and no need for application reconnect or private API use.
+3. **Application-frame boundary (`O-M3-002`):** For null/negative metadata,
+   binary, continuation, fragmented, oversized, unequal, and repeated frames,
+   distinguish pre-admission from post-admission behavior. Verify a
+   pre-admission failure wakes the serialized owner and stops dark without
+   invoking the reducer/LVGL, while every post-admission application frame is
+   ignored without candidate expiry, a second offer, or result mutation.
+4. **Synthetic owner wake:** The terminal helper uses the existing
+   `NETWORK_READY` input when no expiry is required. Trace the controller-task
+   handling and prove this cannot start WSS after terminal, call the reducer,
+   loop, or create another behavior. Assess whether this reuse is the smallest
+   direct mechanism, not merely whether it compiles.
+5. **Network-ready queue failure (`O-M3-003`):** Exhaust the interleavings around
+   `websocket_start_signaled`, its zero-wait send, rollback, a concurrent
+   GOT_IP/disconnect, and the owner. Verify the sole failed signal cannot leave
+   silent `DRAFT`, later start WSS, or create two starts.
+6. **Expiry reservation and rollback:** Exhaust callback success/failure,
+   owner success/failure, callback-versus-owner overlap, generation advance,
+   stale expiry, and repeated close/error events. Verify the generation marker
+   is retained only for a successfully queued current event, released after a
+   failed send, and cannot cause duplicate or permanently suppressed expiry.
+7. **Full-queue terminal priority:** Analyze the new pre-handle
+   `enqueue_pending_expiry` and discard loop with a queue already containing
+   offer-due, tap, timeout, interruption, requeue, local-complete, stale, and
+   network-ready events. Verify eventual current expiry without reoffer,
+   decline, acceptance, send, timer rearm, or starvation. Check whether
+   discarding an event can leave controller/timer/gesture state inconsistent
+   before expiry is processed.
+8. **Disconnect-versus-controller linearization:** Specifically inspect the
+   window after `expiry_pending` is read false and before/during
+   `seal_controller_handle()`, `record_controller_state()`, effects, and
+   `attempt_decision_once()`. A network callback can set terminal concurrently.
+   Determine whether an offer-due, pre-decision tap, timeout, or interruption
+   can still resolve/requeue/send after a connection loss that occurred before
+   `ACCEPTED`/`DECLINED`, contrary to `NET-006`. State the defensible
+   linearization point; do not accept an assertion without synchronization or a
+   concrete ordering argument.
+9. **Terminal-versus-WSS-start race:** Trace GOT_IP/queued NETWORK_READY,
+   `start_websocket_once()` setting `websocket_started` before initialization,
+   and a concurrent Wi-Fi disconnect or other terminal signal. Also trace a
+   later `WEBSOCKET_EVENT_CONNECTED` while `terminal` is already true, given
+   that the callback does not mark `websocket_connected` and terminal cleanup
+   stops only a marked-connected handle. Determine whether a WSS client can be
+   started or remain active after the M3 run is terminal.
+10. **Decision/result ordering:** Verify accepted only after local
+    `FULFILLED`, declined only after `DECLINED`, effects precede the one send
+    attempt, loss before a decision produces expiry/no send, loss after a
+    decision cannot replace it, and send failure stays honestly unsent. Include
+    close/error callbacks racing the send.
+11. **Scope and simplicity:** Scrutinize the correction's `+91/-23` platform
+    delta, especially two reservation paths, the fake owner wake, and event
+    discard gate. Flag only concrete unnecessary duplication, state, or paths
+    for which a smaller direct correction satisfies all current requirements.
+    Do not propose a framework or test seam.
+12. **Evidence and documentation truth (`O-M3-004`):** Verify the deleted
+    production interruption seam is stated consistently while its frozen
+    controller path/tests remain; the duplicate test bullet is gone; host
+    execution is not conflated with platform source/build inspection; the
+    correction-only line delta is credible; and M3 remains
+    `Implemented / Unverified` with `AC-M3-05` Required.
+13. **M1/M2 preservation:** Confirm card copy, three-second admission-anchored
+    offer, twenty-second deadline, gesture boundaries, interruption/requeue,
+    one-second confirmation, LVGL ownership, initial/ready brightness, and M2
+    resolved brightness-off behavior are unchanged.
+14. **Security, dependencies, endpoint, and hygiene:** Confirm exact selected
+    versions and licenses, WSS/certificate/bearer rules, empty tracked values,
+    one connection/offer/result, unchanged endpoint behavior, no secrets,
+    private endpoint, generated configuration, forbidden-project material,
+    deployment artifact, or excluded retry/reconnect/persistence mechanism.
 
-1. the adjudication truthfully accepts zero first-review findings and preserves
-   the five-line simplicity boundary;
-2. the physical record cleanly distinguishes tool evidence, user observation,
-   source/build facts, and unperformed measurement;
-3. the application-only flash scope is accurate and does not imply that no
-   app-range sector erase occurred;
-4. `AC-M2-03` is supported at its qualitative boundary without upgrading M1's
-   uninstrumented timing/gesture gaps;
-5. the LVGL black-before-brightness ordering is described as a source-level
-   request order plus successful observation, not guaranteed physical flush
-   completion;
-6. exactly-once BSP logs, terminal-touch no-op, and reset/full-power restoration
-   are attributed no more strongly than the bounded evidence allows;
-7. `AC-M2-04` remains unverified with no fabricated arithmetic, uncertainty,
-   or electrical claim, and overall M2 status remains
-   `Implemented / Unverified` rather than `Verified` or `Blocked`;
-8. CO5300 2.1.0 remains consistent with the dependency lock and managed
-   manifest;
-9. post-review changes are documentation-only and no new firmware/test/config
-   correction slipped in; and
-10. no secret, credential, endpoint, unique device identifier, generated
-    `sdkconfig`, build product, or forbidden-project material entered the
-    candidate.
-
-Do not treat the missing power meter as a firmware defect. Do not suggest a
-second power mechanism; a later product decision would be required if
-measurement eventually disproves the current hypothesis.
+Do not treat missing deployment or physical evidence as an implementation
+finding when honestly disclosed. Do not request deployment, reconnect,
+acknowledgement, retry, persistence, provisioning, mTLS, device registry, a
+second offer, real task data, broader wake/power behavior, or a platform mock;
+those require new product authority or violate `P-005`.
 
 ## 5. Required output
 
-Return:
+Return exactly these sections:
 
-1. **Review scope and evidence inspected** — commands and files actually read.
+1. **Review scope and evidence inspected** — commands and files actually read,
+   including any limitation.
 2. **Findings**, ordered by severity. Every finding must include:
-   - severity: Blocker, High, Medium, or Low;
+   - severity: **Blocker**, **High**, **Medium**, or **Low**;
    - file and line;
    - requirement or invariant affected;
    - concrete technical explanation;
@@ -222,7 +292,9 @@ Return:
    - smallest recommended correction.
 3. **Residual verification gaps** that are correctly disclosed and are not
    findings.
-4. **Final result** — either `No actionable findings` or a severity count.
+4. **Final result** — either **No actionable findings** or a severity count.
 
-If no concrete defect exists, say **No actionable findings**. Do not invent a
-finding to fill the format. Do not edit or stage anything.
+Reject style-only or speculative findings. If no concrete defect exists, say
+**No actionable findings**; do not invent one. Do not edit, stage, deploy, or
+invoke hardware. At the end, rerun repository status and state that the review
+changed nothing.

@@ -69,6 +69,13 @@ seal_domain_result_t seal_domain_reduce(seal_domain_model_t current,
             result.changed = true;
         }
         break;
+    case SEAL_DOMAIN_CANDIDATE_EXPIRED:
+        if (current.state == SEAL_STATE_READY ||
+            current.state == SEAL_STATE_OFFERED) {
+            result.model.state = SEAL_STATE_EXPIRED;
+            result.changed = true;
+        }
+        break;
     case SEAL_DOMAIN_EVENT_COUNT:
         break;
     }

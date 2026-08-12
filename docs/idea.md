@@ -2,7 +2,12 @@
 
 **Decision status:** Milestone one was approved on 2026-08-11. The bounded
 milestone-two electrical-dark decisions were approved on 2026-08-12 and are
-promoted into `docs/spec.md`. Implementation status belongs in
+promoted into `docs/spec.md`. On 2026-08-12 the user selected WSS as the
+milestone-three transport, confirmed that its cloud endpoint must be built, and
+approved the seven-decision bounded M3 package in
+`docs/handoffs/m3-decision-draft.md` for contract promotion. Promotion is
+complete after the user approved `DEC-031` on 2026-08-12. The normative M3
+contract is in `docs/spec.md`; implementation status belongs in
 `docs/design.md`.
 
 The read-only product reference at
@@ -19,30 +24,41 @@ needs: a cloud-side system identifies one bounded interaction, delivers a
 privacy-safe offer to the device, the device renders an ephemeral card, and the
 user's one-bit result can return for backend handling.
 
-The current device milestones prove the smallest presentable part of that
-journey: the wearable surfaces one synthetic card, accepts one deliberate
-double-tap, gives a brief local confirmation, and gets dark again. This tests
-the feel and device-side shape before any real data, networking, or backend is
-approved.
+M1/M2 prove the smallest presentable device interaction: the wearable surfaces
+one synthetic card, accepts one deliberate double-tap, gives a brief local
+confirmation, and gets dark again. M3 now adds only the synthetic WSS transport
+needed to prove that same one-bit round trip; real data and backend behavior
+remain unapproved.
 
 ## Approved long-term direction
 
 | Decision | Approved direction | Boundary |
 | --- | --- | --- |
-| DEC-021 | The eventual product lets a cloud-side system send a bounded follow-up offer that needs user interaction; the wearable creates the ephemeral card locally and returns the one-bit outcome for backend handling. | This is roadmap direction, not an M1/M2 implementation requirement. Wi-Fi versus another link, application protocol, message schema, authentication, privacy filtering, retry/outbox behavior, and backend integration remain separate unapproved decisions. |
+| DEC-021 | The eventual product lets a cloud-side system send a bounded follow-up offer that needs user interaction; the wearable creates the ephemeral card locally and returns the one-bit outcome for backend handling. | M3 proves only one synthetic WSS round trip. Real follow-up detection, task data, fulfillment, persistence, and integrations remain unapproved. |
+| DEC-022 | Milestone three uses WebSocket Secure (`wss://`) as the device/cloud application transport. | Plain WebSocket, HTTP polling, MQTT, BLE, and USB are not the M3 card transport. Local loopback tests may use `ws://`; the deployed device path must use `wss://`. |
+| DEC-023 | The milestone-three cloud WSS endpoint does not already exist and must be built. | No old-project cloud receiver may be copied, imported, inspected for implementation, or deployed. |
+| DEC-024 | The endpoint lives under `cloud/` in this repository, and the bounded M3 implementor may change its files as part of the same reviewed slice. | One repository and one review packet are smaller than a second project and workflow. |
+| DEC-025 | The endpoint uses Node.js 24 and direct `ws` 8.21.0 with an exact lockfile; firmware uses official managed `espressif/esp_websocket_client` 1.8.0. | These are supported, inspectable direct dependencies; custom WebSocket/TLS code and a server framework are unnecessary. |
+| DEC-026 | Hosting provider, public hostname, deployment, DNS, and any cost-incurring action require a later separate decision and approval. | Building and local testing do not authorize external deployment. |
+| DEC-027 | Wi-Fi SSID/password, WSS URI, and bearer token exist only in ignored local configuration; there is no provisioning UI or tracked value. | Network settings remain operator-owned and secrets remain outside Git and evidence. |
+| DEC-028 | The deployed device verifies server TLS with the ESP certificate bundle and authenticates with one bearer token. Mutual TLS, device registry, accounts, and token lifecycle infrastructure are excluded. | This is the smallest bounded authenticated demo path. |
+| DEC-029 | The complete M3 application protocol is the fixed, privacy-safe JSON offer and accepted/declined messages in the M3 decision record, each a complete UTF-8 text frame no larger than 256 bytes. | Fixed bounded messages avoid private task text and generalized protocol machinery. |
+| DEC-030 | M3 handles one offer per boot with no reconnect loop, result acknowledgement, persistence, retry, outbox, post-terminal wake, real task data, or backend integration. | The milestone proves one cloud/device round trip only. |
+| DEC-031 | If WSS is lost after the offer is admitted but before a decision, the candidate becomes terminal `EXPIRED`, the device renders dark, sends no decision, and stops without requeue, reconnect, retry, or dialogue. | The frozen synthetic-interruption path must requeue under `FSM-007`; using the already-defined `EXPIRED` state is the smallest coherent terminal network-loss path. |
 
 ## Selected initial approach
 
 Start from Waveshare's official minimal ESP-IDF LVGL 9 example pinned in
 `docs/upstream.md`. Use the official managed BSP, a pure event-driven domain
 state machine, a snapshot-derived LVGL presentation, and synthetic monotonic
-timers. Keep all networking, sensors beyond touch, audio, storage, and external
-fulfillment absent.
+timers. M1/M2 keep networking absent. M3 adds only one bounded Wi-Fi/WSS adapter
+and one tiny synthetic endpoint; sensors beyond touch, audio, application
+storage, real data, and external fulfillment remain absent.
 
 For milestone one, “dark” means a solid-black AMOLED presentation with no
 visible follow-up UI. Panel sleep and power-consumption claims are deferred.
 
-## Scope boundary
+## Milestone-one and milestone-two scope boundary
 
 ### In scope
 
@@ -94,7 +110,8 @@ visible follow-up UI. Panel sleep and power-consumption claims are deferred.
 - An offer generation can resolve at most once.
 - Taps outside the currently visible `OFFERED` generation are discarded and
   cannot prime a later offer.
-- `FULFILLED` means only that this offline synthetic demo completed locally.
+- `FULFILLED` means only that the device-local synthetic interaction completed;
+  it never proves result delivery, acknowledgement, or backend fulfillment.
 - Fixed synthetic copy is the only task-like text that may be shown or logged.
 - No milestone-one code path performs network or destructive device work.
 - Simplicity starts from deletion. Every layer, queue, timer mechanism, or
@@ -103,16 +120,20 @@ visible follow-up UI. Panel sleep and power-consumption claims are deferred.
 
 ## Unresolved later-milestone decisions
 
-These are deliberately unapproved and must not be inferred during milestone
-one:
+These are deliberately unapproved and must not be inferred during an earlier
+milestone or M3 implementation:
 
 - broader power, battery, charging, sleep, and wake policy beyond the approved
   milestone-two terminal brightness-off experiment;
 - real QMI8658 interruption/idle semantics;
 - real ES7210 audio capture and privacy controls;
 - real task sources, persistence, fulfillment, or integrations;
-- networking, provisioning, identity, authentication, and OTA;
-- whether and how `DRAFT` or `EXPIRED` are driven by real candidate lifecycles;
+- production Wi-Fi provisioning, endpoint hosting/deployment, DNS, device
+  identity beyond the bounded bearer token, credential rotation, and OTA;
+- reconnect, multiple offers per boot, result acknowledgement, persistence,
+  retry, outbox, post-terminal wake, and real backend/task integration;
+- how `DRAFT` or `EXPIRED` are driven beyond the bounded M3 connection-loss
+  rule;
 - production gesture tuning, accessibility, localization, and visual polish.
 
 ## Approved milestone-two electrical-dark decisions
@@ -142,8 +163,13 @@ record.
 3. **Milestone two — terminal electrical dark:** test one public managed-BSP
    brightness-off action after resolution and require external power evidence.
    This is the only authorized implementation slice after milestone one.
-4. **Later milestones — unapproved:** broader power/battery, motion, audio, real
-   data, and networking may be proposed one bounded decision set at a time.
+4. **Milestone three — one WSS cloud offer:** build a new tiny endpoint and
+   connect the wearable over WSS for one bounded synthetic offer/result journey.
+   The contract is approved; implementation, deployment, and physical network
+   verification remain separate gates.
+5. **Later milestones — unapproved:** broader power/battery, motion, audio,
+   real data/integrations, always-on wake, production provisioning, and OTA may
+   be proposed one bounded decision set at a time.
 
 ## Acceptance conditions
 
@@ -167,3 +193,18 @@ Milestone two is ready for independent review when:
   sleep, wake, PMU, BSP, or measurement machinery; and
 - status remains `Implemented / Unverified` until separately approved physical
   presentation and external power measurements are actually observed.
+
+Milestone three is ready for independent review when:
+
+- one exact authenticated WSS offer replaces the automatic startup candidate,
+  then the existing card, gesture, timeout, confirmation, and terminal behavior
+  remain intact;
+- accepted or declined is attempted exactly once on the same connection, while
+  admitted-offer disconnect becomes terminal `EXPIRED` without a decision;
+- the endpoint and firmware use only the exact bounded protocol and direct
+  dependencies approved in DEC-022–DEC-031;
+- host, endpoint, and clean ESP-IDF checks pass with no credentials, private
+  endpoints, generated local configuration, deployment, or avoidable mechanism;
+  and
+- status remains `Implemented / Unverified` until deployment and a separately
+  approved physical WSS run are actually observed.

@@ -1,4 +1,4 @@
-# Adapted for the offline seal-card milestone from Waveshare's
+# Adapted for the seal-card milestones from Waveshare's
 # examples/esp-idf/02_lvgl_demo_v9/CMakeLists.txt at
 # e86eff98e8b63d84285a5c8a5b39cca1adde7815 (Apache-2.0).
 cmake_minimum_required(VERSION 3.16)
@@ -9,4 +9,4 @@ set(IDF_TARGET "esp32s3" CACHE STRING "Supported target")
 set(COMPONENTS main)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(offline_seal_card)
+project(seal_card)

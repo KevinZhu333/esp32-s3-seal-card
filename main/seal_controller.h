@@ -20,6 +20,7 @@
 
 typedef enum {
     SEAL_INPUT_UI_STARTED = 0,
+    SEAL_INPUT_NETWORK_READY,
     SEAL_INPUT_CANDIDATE_READY,
     SEAL_INPUT_OFFER_DUE,
     SEAL_INPUT_TAP_RELEASE,
@@ -28,6 +29,7 @@ typedef enum {
     SEAL_INPUT_LOCAL_COMPLETE,
     SEAL_INPUT_REQUEUE,
     SEAL_INPUT_CONFIRMATION_EXPIRED,
+    SEAL_INPUT_CANDIDATE_EXPIRED,
     SEAL_INPUT_COUNT
 } seal_input_kind_t;
 
@@ -74,7 +76,6 @@ typedef struct {
 typedef struct {
     seal_domain_model_t domain;
     bool ui_started;
-    uint64_t ui_started_ms;
     uint64_t offer_due_ms;
     uint64_t offer_deadline_ms;
     bool first_tap_pending;

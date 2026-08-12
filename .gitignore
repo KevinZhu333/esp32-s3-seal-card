@@ -12,6 +12,8 @@ flasher_args.json
 # Test and tooling outputs
 .pytest_cache/
 coverage/
+node_modules/
+npm-debug.log*
 *.gcda
 *.gcno
 *.gcov

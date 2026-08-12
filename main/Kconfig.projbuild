@@ -1,0 +1,19 @@
+menu "Seal card M3 transport"
+
+config SEAL_WIFI_SSID
+    string "Wi-Fi SSID"
+    default ""
+
+config SEAL_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+
+config SEAL_WSS_URI
+    string "WSS endpoint URI"
+    default ""
+
+config SEAL_WSS_BEARER_TOKEN
+    string "WSS bearer token"
+    default ""
+
+endmenu

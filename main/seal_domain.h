@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// FSM-001: this is the complete milestone-one domain state vocabulary.
+// FSM-001: this is the complete seal-card domain state vocabulary.
 typedef enum {
     SEAL_STATE_DRAFT = 0,
     SEAL_STATE_READY,
@@ -18,7 +18,6 @@ typedef enum {
     SEAL_STATE_COUNT
 } seal_state_t;
 
-// FSM-008: no event exists that produces EXPIRED in milestone one.
 typedef enum {
     SEAL_DOMAIN_CANDIDATE_READY = 0,
     SEAL_DOMAIN_OFFER_DUE,
@@ -27,6 +26,7 @@ typedef enum {
     SEAL_DOMAIN_OFFER_TIMEOUT,
     SEAL_DOMAIN_INTERRUPTION,
     SEAL_DOMAIN_REQUEUE,
+    SEAL_DOMAIN_CANDIDATE_EXPIRED,
     SEAL_DOMAIN_EVENT_COUNT
 } seal_domain_event_kind_t;
 

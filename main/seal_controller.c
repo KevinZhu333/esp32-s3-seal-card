@@ -126,22 +126,17 @@ seal_effects_t seal_controller_handle(seal_controller_t *controller,
         if (!controller->ui_started &&
             controller->domain.state == SEAL_STATE_DRAFT) {
             controller->ui_started = true;
-            controller->ui_started_ms = event.timestamp_ms;
             add_snapshot_effect(controller, &effects);
-            // FSM-002/ARCH-006: explicit readiness crosses the event queue.
-            add_event_effect(&effects,
-                             SEAL_EFFECT_ENQUEUE_EVENT,
-                             SEAL_INPUT_CANDIDATE_READY,
-                             event.timestamp_ms,
-                             controller->domain.generation);
         }
+        break;
+
+    case SEAL_INPUT_NETWORK_READY:
         break;
 
     case SEAL_INPUT_CANDIDATE_READY:
         if (controller->ui_started &&
             reduce(controller, SEAL_DOMAIN_CANDIDATE_READY, event.generation)) {
-            controller->offer_due_ms =
-                controller->ui_started_ms + SEAL_OFFER_DELAY_MS;
+            controller->offer_due_ms = event.timestamp_ms + SEAL_OFFER_DELAY_MS;
             add_snapshot_effect(controller, &effects);
             add_event_effect(&effects,
                              SEAL_EFFECT_SCHEDULE_EVENT,
@@ -293,6 +288,20 @@ seal_effects_t seal_controller_handle(seal_controller_t *controller,
         }
         break;
 
+    case SEAL_INPUT_CANDIDATE_EXPIRED:
+        if (event.generation == controller->domain.generation &&
+            reduce(controller,
+                   SEAL_DOMAIN_CANDIDATE_EXPIRED,
+                   event.generation)) {
+            controller->decision_latched = true;
+            clear_offer_ephemera(controller);
+            controller->offer_due_ms = 0;
+            controller->confirmation_visible = false;
+            controller->confirmation_until_ms = 0;
+            add_snapshot_effect(controller, &effects);
+        }
+        break;
+
     case SEAL_INPUT_COUNT:
         break;
     }
@@ -304,6 +313,7 @@ const char *seal_input_name(seal_input_kind_t kind)
 {
     static const char *const names[SEAL_INPUT_COUNT] = {
         "UI_STARTED",
+        "NETWORK_READY",
         "CANDIDATE_READY",
         "OFFER_DUE",
         "TAP_RELEASE",
@@ -312,6 +322,7 @@ const char *seal_input_name(seal_input_kind_t kind)
         "LOCAL_COMPLETE",
         "REQUEUE",
         "CONFIRMATION_EXPIRED",
+        "CANDIDATE_EXPIRED",
     };
     return kind < SEAL_INPUT_COUNT ? names[kind] : "INVALID";
 }

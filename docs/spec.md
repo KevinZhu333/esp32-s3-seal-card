@@ -1,24 +1,29 @@
 # Product contract
 
 **Contract status:** Milestone one was approved on 2026-08-11. The bounded
-milestone-two electrical-dark extension was approved on 2026-08-12. Both are
-stable. When the user manually runs the M2 handoff, it authorizes only the
-explicit terminal-output slice.
+milestone-two electrical-dark extension and milestone-three WSS cloud-offer
+extension were approved on 2026-08-12. All three are stable. Manually running
+the M3 handoff authorizes only the implementation and local verification slice
+defined here; it does not authorize deployment, network-setting changes,
+credentials, hardware access, commit, or push.
 
 Normative statements use stable IDs. Product changes require the approval flow
 in `AGENTS.md`; implementation and review may not edit this contract.
 
 ## Goals and non-goals
 
-The goal is one offline, synthetic, presentable seal-card journey on the
+The goal is one synthetic, presentable seal-card journey on the
 ESP32-S3-Touch-AMOLED-1.75C with deterministic state, gesture, timing, and dark
-screen behavior, followed by one bounded experiment in measurably reducing
-terminal display output power.
+screen behavior. M1 proves it offline, M2 adds one bounded terminal-output
+experiment, and M3 replaces the automatic candidate with one authenticated WSS
+offer from a tiny new endpoint and returns one one-bit outcome.
 
-It is not a launcher, task application, connectivity prototype, sensor-fusion
-prototype, audio system, persistence layer, cloud client, or general power,
-battery, sleep, or wake framework. All excluded items in `docs/idea.md` are
-intentional limitations.
+It is not a launcher, task application, general connectivity framework,
+sensor-fusion prototype, audio system, persistence layer, production cloud
+service, or general power, battery, sleep, or wake framework. M3 does not add
+real task data, backend fulfillment, provisioning, reconnect, acknowledgement,
+retry, outbox, multiple offers, deployment, or always-on behavior. All excluded
+items in `docs/idea.md` are intentional limitations.
 
 ## Terminology
 
@@ -39,21 +44,33 @@ intentional limitations.
   brightness-zero request, with a repeatable external board-input reduction
   satisfying AC-M2-04. It does not mean panel sleep, `DISPOFF`, rail-off, or MCU
   sleep.
-- **Local fulfillment** — completion of only the synthetic offline flow; it is
-  not a task, network, or backend write.
+- **Local fulfillment** — completion of the synthetic device interaction. It is
+  not proof of WSS delivery,
+  acknowledgement, task completion, or a backend write.
+- **Offer admission** — acceptance of the one exact, complete M3 offer frame by
+  the device adapter. Admission is the M3 timing anchor and may happen at most
+  once per boot.
+- **M3 run** — one boot, at most one Wi-Fi association attempt, one WSS
+  connection attempt, one admitted offer, and one terminal decision or
+  connection-loss outcome.
+- **Unsent result** — an accepted/declined frame whose single send attempt did
+  not succeed. Device state remains truthful and no retry or persistence is
+  implied.
 
 ## Black-box inputs and outputs
 
-Inputs are UI-start, candidate-ready, monotonic offer/timeout timer events,
-debounced tap releases, a synthetic interruption event, and internal local
-completion/requeue events. No network, microphone, IMU, call, DND, driving,
-message, Bluetooth, or real-data input exists.
+M1/M2 inputs are UI-start, synthetic candidate-ready, monotonic offer/timeout
+timer events, debounced tap releases, a synthetic interruption event, and
+internal local completion/requeue events. M3 inputs add Wi-Fi/WSS lifecycle and
+the one exact offer frame; no microphone, IMU, call, DND, driving, message,
+Bluetooth, or real-data input exists.
 
 Outputs are a domain transition/snapshot and one of three presentations: black,
-the fixed offer card, or the fixed “Sealed” confirmation. Milestone two adds one
-managed-BSP brightness-off request after the current `FULFILLED` or `DECLINED`
-journey reaches terminal dark. Diagnostic output is limited to non-private
-state/event identifiers and errors.
+the fixed offer card, or the fixed “Sealed” confirmation. M2 adds one
+managed-BSP brightness-off request after `FULFILLED` or `DECLINED` reaches
+terminal dark. M3 adds one best-effort exact accepted/declined frame. Diagnostic
+output is limited to fixed non-private state/event names, `demo-1`, outcomes,
+and bounded errors.
 
 ## Stable requirements
 
@@ -61,10 +78,12 @@ state/event identifiers and errors.
 
 - **P-001:** The firmware shall support only the Waveshare
   ESP32-S3-Touch-AMOLED-1.75C.
-- **P-002:** The milestone-one experience shall be ephemeral and shall contain
+- **P-002:** The seal-card experience in every milestone shall be ephemeral and
+  shall contain
   no launcher, navigation, feed, history, badge, settings, search, or dialogue.
-- **P-003:** The journey shall be fully offline and synthetic; it shall read or
-  write no real task data and perform no network or external fulfillment work.
+- **P-003:** M1/M2 shall remain fully offline. M3's only network behavior shall
+  be the approved one-off Wi-Fi/WSS synthetic offer/result path; every milestone
+  shall read and write no real task data and perform no external fulfillment.
 - **P-004:** No excluded capability listed in `docs/idea.md` shall be added as a
   convenience, stubbed runtime path, or hidden background feature.
 - **P-005:** Demo implementation shall prefer deleting or reducing code over
@@ -102,14 +121,17 @@ state/event identifiers and errors.
 - **FSM-004:** A valid double-tap event for the current offer generation shall
   move `OFFERED → ACCEPTED` exactly once.
 - **FSM-005:** An internal local-complete event shall move
-  `ACCEPTED → FULFILLED`; `FULFILLED` shall mean only offline local completion.
+  `ACCEPTED → FULFILLED`; `FULFILLED` shall mean only device-local completion
+  and shall not depend on network send success or acknowledgement.
 - **FSM-006:** The current offer-timeout event shall move
   `OFFERED → DECLINED` when no earlier valid acceptance exists.
 - **FSM-007:** A synthetic interruption shall move `OFFERED → ABORTED`; an
   internal requeue event shall return the same, unconsumed candidate
   `ABORTED → READY` and arm a new offer generation.
-- **FSM-008:** `EXPIRED` shall exist as a terminal domain value but shall have no
-  runtime event source in the milestone-one demo journey.
+- **FSM-008:** `EXPIRED` shall exist as a terminal domain value with no M1/M2
+  runtime source. In M3, loss of the only WSS connection after offer admission
+  and before a decision shall move `READY → EXPIRED` or
+  `OFFERED → EXPIRED` through a generic candidate-expired event.
 - **FSM-009:** Events invalid for the current state or carrying a stale
   generation shall cause no state transition and no UI decision.
 - **FSM-010:** Once an offer generation leaves `OFFERED`, duplicate taps,
@@ -117,11 +139,15 @@ state/event identifiers and errors.
   decision or outcome.
 - **FSM-011:** UI presentation shall be derived from immutable state snapshots;
   widgets shall not determine or mutate domain state.
+- **FSM-012:** `EXPIRED` shall render dark, emit no accepted/declined decision,
+  and be terminal for the M3 run. It shall not pass through `ABORTED`, requeue,
+  or arm another offer.
 
 ### Timing — TIM
 
-- **TIM-001:** The first ready candidate shall enter `OFFERED` 3.0 seconds after
-  UI startup (`t0`), with a physical scheduling target of ±0.25 seconds.
+- **TIM-001:** In M1/M2, the first ready candidate shall enter `OFFERED` 3.0
+  seconds after UI startup (`t0`), with a physical scheduling target of
+  ±0.25 seconds.
 - **TIM-002:** The response deadline shall be 20.0 seconds after entry into
   `OFFERED`, with a physical scheduling target of ±0.25 seconds.
 - **TIM-003:** A valid double-tap shall require two distinct release timestamps
@@ -136,6 +162,9 @@ state/event identifiers and errors.
 - **TIM-008:** Scheduling and gesture decisions shall use monotonic time and
   generation tokens. At the exact offer deadline, timeout wins; the second tap
   must carry a timestamp strictly earlier than the deadline.
+- **TIM-009:** In M3, the three-second offer delay shall start from the captured
+  offer-admission timestamp, not UI startup or WSS connection startup. The
+  automatic startup candidate shall not run.
 
 ### Terminal display output — PWR
 
@@ -177,6 +206,85 @@ state/event identifiers and errors.
   board rails, obtain private display handles, vendor or patch a BSP, replace
   display initialization, use panel `DISPOFF`, add a power task or manager, use
   LVGL-adapter sleep, or enter MCU light/deep sleep.
+- **ARCH-009:** Wi-Fi and WSS callbacks shall do only bounded validation and
+  emit bounded events/signals. They shall not call LVGL, transition the domain,
+  send a decision, retry, reconnect, or allocate unbounded work.
+- **ARCH-010:** The serialized application owner shall make any bounded WSS
+  result-send attempt only after processing the controller's transition
+  effects. No LVGL, touch, timer, Wi-Fi, or WSS callback shall perform it, and
+  send failure shall not prevent or rewrite the recorded domain result.
+- **ARCH-011:** Exact M3 message validation/encoding shall be a small,
+  allocation-free pure-C boundary usable by host tests. It shall not add a
+  general JSON model, generated protocol layer, or networking dependency to the
+  domain reducer.
+
+### WSS transport — NET
+
+- **NET-001:** M3 shall make at most one operator-configured Wi-Fi station
+  association attempt and one WSS connection attempt per boot. It shall not
+  provision, scan for, choose, modify, or persist operator network settings.
+- **NET-002:** The deployed device path shall accept only a configured
+  `wss://` URI. Server authentication shall use the ESP certificate bundle;
+  custom CA files, insecure TLS, certificate bypass, and plain public `ws://`
+  are forbidden.
+- **NET-003:** The WSS HTTP upgrade shall carry one configured bearer token.
+  Missing configuration shall stop before connection with one bounded error;
+  no credential value or private URI shall be logged.
+- **NET-004:** Firmware shall use exact managed
+  `espressif/esp_websocket_client` 1.8.0 with ESP-IDF 6.0.2. Automatic reconnect
+  shall be disabled; no application reconnect loop shall exist.
+- **NET-005:** Association, TLS, authentication, connection, or protocol failure
+  before offer admission shall leave the screen dark, emit at most one bounded
+  non-secret terminal diagnostic, and stop the M3 run.
+- **NET-006:** Loss of the WSS connection after offer admission but before
+  `ACCEPTED` or `DECLINED` shall enqueue the generic candidate-expired event
+  required by FSM-008/FSM-012. It shall send no decision and perform no requeue,
+  reconnect, retry, or dialogue.
+- **NET-007:** On the same still-open WSS connection, firmware shall attempt
+  exactly one accepted result after device-local `FULFILLED`, or exactly one
+  declined result after `DECLINED`. A failed attempt shall be reported as
+  unsent and shall not alter, retry, persist, or fabricate the domain outcome.
+- **NET-008:** Endpoint closure after a successfully sent result is the expected
+  terminal connection event and shall not replace the resolved device state.
+
+### Fixed message protocol — MSG
+
+- **MSG-001:** The endpoint-to-device application payload shall be exactly one
+  complete UTF-8 text frame, no larger than 256 bytes, whose bytes are:
+  `{"type":"offer","offer_id":"demo-1","open_loops":3}`.
+- **MSG-002:** The only device-to-endpoint application payloads shall be exactly
+  `{"type":"decision","offer_id":"demo-1","outcome":"accepted"}` and
+  `{"type":"decision","offer_id":"demo-1","outcome":"declined"}`.
+- **MSG-003:** Firmware shall admit only the exact MSG-001 bytes in one complete
+  text frame, once per boot. Binary, fragmented/incomplete, oversized, repeated,
+  differently formatted, extra-field, wrong-type, wrong-value, or otherwise
+  unequal input shall not reach LVGL or the domain reducer.
+- **MSG-004:** Firmware shall derive the existing visible copy locally. No task
+  title, task body, follow-up text, user content, or arbitrary offer identifier
+  shall cross this M3 protocol or be displayed, persisted, or logged.
+- **MSG-005:** A valid outcome shall map to exactly one fixed MSG-002 frame.
+  Duplicate controller events, connection events, callbacks, or terminal
+  snapshots shall not produce another send attempt.
+
+### Demo cloud endpoint — CLD
+
+- **CLD-001:** Original endpoint code shall live under `cloud/`, run on Node.js
+  24, depend directly only on exact `ws` 8.21.0, and commit its exact lockfile.
+- **CLD-002:** The endpoint shall expose one WebSocket upgrade path, require an
+  exact bearer token supplied only at runtime, and reject missing or incorrect
+  authorization without revealing the configured value.
+- **CLD-003:** On one authenticated connection, the endpoint shall send MSG-001
+  once without an HTTP trigger, producer UI, task source, or dynamic content.
+- **CLD-004:** The endpoint shall accept only one exact MSG-002 result, record
+  only fixed offer ID `demo-1` and outcome in process memory/log output, then
+  close the connection. Invalid or duplicate application messages shall be
+  rejected without creating a result.
+- **CLD-005:** The endpoint shall add no database, file history, queue, ORM,
+  account system, dashboard, device registry, generic message bus, generated
+  SDK, microservice, provider SDK, or cloud-provider abstraction.
+- **CLD-006:** Local automated tests may use loopback `ws://`. Public hosting,
+  DNS, TLS termination, public hostname, deployment, and cost-incurring actions
+  require later separate approval; deployed device traffic must remain WSS.
 
 ### Privacy and configuration — SEC
 
@@ -190,6 +298,16 @@ state/event identifiers and errors.
 - **SEC-004:** Implementation and verification shall not flash, erase,
   repartition, or perform another destructive device action without separate
   explicit approval.
+- **SEC-005:** Wi-Fi SSID/password, WSS URI, firmware bearer token, and endpoint
+  bearer token shall exist only in ignored local build/runtime configuration.
+  Tracked files may define configuration names and validation but shall contain
+  no usable default or example secret/private endpoint.
+- **SEC-006:** Firmware, endpoint, tests, logs, screenshots, handoffs, and review
+  packets shall never print or capture credentials, authorization headers,
+  private endpoint values, generated `sdkconfig`, or authentication state.
+- **SEC-007:** The ESP certificate bundle is the only approved server trust
+  source. M3 shall add no tracked certificate/key, mutual TLS, device registry,
+  credential store, or token rotation system.
 
 ### Verification and acceptance — VER
 
@@ -219,6 +337,25 @@ state/event identifiers and errors.
 - **VER-008:** If the AC-M2-04 measurement is performed and fails, milestone
   two shall be `Blocked`; implementation shall not add a second mechanism
   without a newly approved product decision.
+- **VER-009:** Host tests shall cover exact offer validation, every rejected
+  frame class in MSG-003, exact accepted/declined encoding, admission once,
+  `READY`/`OFFERED` expiration, no decision on expiration, and unchanged
+  gesture/timeout/exact-once behavior using production pure-C sources.
+- **VER-010:** Node's built-in test runner shall exercise the real endpoint on
+  loopback for authorization failure, one exact offer, accepted and declined
+  receipt, invalid/duplicate rejection, terminal close, and no persistent
+  result history. No general test framework is required.
+- **VER-011:** A clean ESP-IDF 6.0.2 build shall resolve Waveshare BSP 3.0.0,
+  LVGL 9.5.0, and `espressif/esp_websocket_client` 1.8.0 without vendoring or
+  changing the selected hardware foundation.
+- **VER-012:** Local implementation evidence may reach only
+  `Implemented / Unverified`. Wi-Fi association, certificate validation, WSS,
+  cloud/device exchange, physical presentation, and returned outcome remain
+  unverified until deployment and a separately approved hardware run.
+- **VER-013:** M3 verification shall include complete tracked/untracked and
+  ignored-output inspection, `git diff --check`, exact dependency/lock review,
+  and non-disclosing scans for credentials, private endpoints, generated
+  configuration, forbidden-project material, and excluded infrastructure.
 
 ## End-to-end milestone-one journey
 
@@ -246,6 +383,28 @@ state/event identifiers and errors.
 4. External board-input measurement determines whether the result earns the
    name “electrical dark”; the firmware does not measure or infer its own power.
 
+## End-to-end milestone-three journey
+
+1. The display starts black and the domain remains `DRAFT`; M3 does not create
+   an automatic startup candidate.
+2. Firmware makes its single operator-configured Wi-Fi association and WSS
+   connection attempt. The endpoint authenticates the upgrade and sends the
+   exact MSG-001 offer once.
+3. The device admits that frame once, emits candidate-ready through the event
+   boundary, moves `DRAFT → READY`, and shows the unchanged card three seconds
+   after the captured admission timestamp.
+4. A valid double-tap follows the unchanged
+   `OFFERED → ACCEPTED → FULFILLED` path. The device attempts the exact accepted
+   frame once, shows “Sealed” for about one second, and becomes terminal dark.
+5. Alternatively, ignoring the card for twenty seconds moves to `DECLINED`,
+   attempts the exact declined frame once, and becomes terminal dark without
+   dialogue.
+6. The endpoint records only `demo-1` plus the accepted/declined outcome and
+   closes. There is no acknowledgement or second offer.
+7. If WSS is lost after admission but before either decision, a generic expiry
+   event moves `READY` or `OFFERED` to terminal `EXPIRED`; the device renders
+   dark, sends no result, and stops without requeue or reconnect.
+
 ## Frozen invariants and edge cases
 
 - Both tap releases must belong to one still-visible offer generation. A tap in
@@ -263,7 +422,8 @@ state/event identifiers and errors.
   no outcome or history persists.
 - If display initialization fails, firmware may report a non-sensitive error but
   shall not claim or fabricate the journey.
-- The milestone intentionally does not exercise a runtime path into `EXPIRED`.
+- M1/M2 intentionally have no runtime path into `EXPIRED`; M3 uses it only for
+  connection loss after offer admission and before a decision.
 - Visual black and a successful brightness call are not electrical-power
   evidence; only AC-M2-04 can establish the bounded electrical-dark claim.
 - Initial `DRAFT`/`READY` dark and `ABORTED`/requeue dark must remain capable of
@@ -273,6 +433,11 @@ state/event identifiers and errors.
 - Simplicity is evaluated as contract compliance, not style: future-proofing is
   not a justification, and the smallest direct design that satisfies the
   current IDs is preferred.
+- A malformed or repeated frame, connection loss before admission, result-send
+  failure, or expected post-result close cannot become a second offer or change
+  an already resolved result.
+- Local loopback endpoint tests do not prove TLS, public WSS reachability,
+  operator Wi-Fi association, or physical device behavior.
 
 ## Measurable acceptance criteria
 
@@ -288,3 +453,8 @@ state/event identifiers and errors.
 | AC-M2-03 — active offer | After separately approved board action, initial dark, the offer, double-tap success, confirmation, timeout, and terminal dark remain as previously observed; the full unresolved offer remains visible. |
 | AC-M2-04 — electrical evidence | Using the same board, supply voltage, cable, instrument, ESP-IDF/component configuration, and settled sampling method, with firmware differing only by the reviewed M2 change, collect three 30-second M1 black-only samples and three 30-second M2 terminal-dark samples. Every M2 result shall be lower than every M1 result by more than the instrument's stated uncertainty, and the M2 mean board-input power shall be at least 5% lower than the M1 mean. Record raw values, units, instrument, setup, and arithmetic. |
 | AC-M2-05 — honest result | If AC-M2-04 is unavailable, remain `Implemented / Unverified`; if it is performed and fails, report `Blocked`. Never relabel brightness zero as panel-off, sleep, or rail-off evidence. |
+| AC-M3-01 — firmware behavior | Production pure-C host tests satisfy VER-009 and all pre-existing M1 gesture, timing, interruption, stale-generation, and exact-once tests remain behaviorally valid. |
+| AC-M3-02 — endpoint behavior | `npm test` under Node.js 24 passes VER-010 using exact `ws` 8.21.0 and no extra runtime or test framework dependency. |
+| AC-M3-03 — integrated build | A clean ESP-IDF 6.0.2 build satisfies VER-011 with compile-time configuration names present but no tracked operator values. |
+| AC-M3-04 — boundary and hygiene | Inspection satisfies P-005, ARCH-001–ARCH-006, ARCH-009–ARCH-011, SEC-001–SEC-007, and VER-013; no deployment or external setting was changed. |
+| AC-M3-05 — physical WSS journey | Only after separately approved deployment, local credential configuration, flash, and board/network use, observe one authenticated WSS offer, unchanged visible interaction, matching endpoint outcome, and DEC-031 disconnect behavior as applicable. Until then this is unverified. |

@@ -3,17 +3,22 @@
 Standalone ESP-IDF firmware for a one-bit, ephemeral seal-card prototype on the
 Waveshare ESP32-S3-Touch-AMOLED-1.75C.
 
-The first milestone is deliberately offline and synthetic: after startup, one
-card offers “3 open loops today” and accepts only a double-tap while visible.
-It has no launcher, feed, history, networking, real task data, audio, or cloud
-integration.
+The first milestone is deliberately offline and synthetic: one card offers
+“3 open loops today” and accepts only a double-tap while visible. Milestone
+three is the approved next slice: a tiny new endpoint sends that same synthetic
+offer over authenticated WSS and receives one accepted/declined result. The
+demo still has no launcher, feed, history, real task data, audio, persistence,
+or backend integration.
 
 ## Current status
 
-**Partial / Unverified** — the offline firmware, host tests, ESP-IDF 6.0.2
-build, normal board boot, visible success path, single-tap no-op, and timeout
-path have been observed. Exact physical timing tolerances and gesture boundaries
-remain uninstrumented.
+- **M1:** Partial / Unverified — qualitative device behavior passed; exact
+  physical timing and gesture boundaries remain uninstrumented.
+- **M2:** Implemented / Unverified — terminal presentation passed physically;
+  comparative input-power evidence was unavailable.
+- **M3:** Implemented / Unverified — the endpoint, firmware transport, local
+  tests, and integrated build exist; deployment and physical WSS remain
+  required.
 
 Foundational demo rule: prefer deleting or reducing code over adding
 abstractions or speculative flexibility. Keep only complexity required by the

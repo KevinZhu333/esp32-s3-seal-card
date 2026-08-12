@@ -106,3 +106,37 @@ contract.
 No new copied/adapted path or attribution obligation results from this
 inspection. Any future upstream import requires a separately approved map and
 the Apache-2.0 handling above.
+
+## Milestone-three transport and endpoint dependencies
+
+The orchestrator inspected these official releases on 2026-08-12 without
+adding or installing them:
+
+- Espressif `esp-protocols`, component
+  `espressif/esp_websocket_client` **1.8.0**, tag
+  `websocket-v1.8.0`, commit
+  `70bf122fc8bc74622dcf7e15233b5b2af9088df5`,
+  <https://github.com/espressif/esp-protocols/tree/websocket-v1.8.0/components/esp_websocket_client>;
+- Node.js major **24** (local inspection runtime 24.16.0),
+  <https://nodejs.org/>; and
+- `websockets/ws` **8.21.0**, tag `8.21.0`, commit
+  `bca91adf15677e47dbe4f959653452727be28b94`,
+  <https://github.com/websockets/ws/tree/8.21.0>.
+
+The Espressif component manifest declares ESP-IDF `>=5.0`, so 1.8.0 supports
+this project's ESP-IDF 6.0.2 selection. It is Apache-2.0 licensed and must be
+consumed as an exact managed component; do not copy, vendor, or replace it with
+custom WebSocket or TLS code. Preserve the dependency's license and notices in
+any redistribution.
+
+`ws` 8.21.0 declares Node.js `>=10` and is MIT licensed. M3 selects Node.js 24
+and an exact package lock. Endpoint code may depend directly on `ws` only; do
+not add a web framework, TLS framework, database, queue, ORM, cloud SDK, or
+provider abstraction. If installed dependency material is redistributed, its
+MIT copyright and permission notice must remain available.
+
+No M3 upstream source path is approved for copying or adaptation. Firmware
+links the managed component, while original endpoint code lives under `cloud/`.
+Local endpoint tests may use loopback `ws://`; public device traffic must use
+`wss://`, with deployment/TLS termination deferred to a separately approved
+hosting decision.

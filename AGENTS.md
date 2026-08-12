@@ -44,11 +44,14 @@ preference.
   but must not implement feature firmware or tests.
 - The manually opened Sol Extra High implementor owns only the assigned firmware
   slice, its build configuration, tests, truthful implementation-specific
-  updates to `docs/design.md`, and its result handoff. It must not edit this
-  file, `docs/idea.md`, or `docs/spec.md`; broaden or weaken the contract;
-  commit; push; create a pull request; alter remotes; or flash/erase hardware.
-  A specification problem is reported to the orchestrator, not repaired by
-  changing the contract.
+  updates to `docs/design.md`, and its result handoff. For M3 only, when the
+  orchestrator's prompt explicitly authorizes it, that same bounded slice may
+  include the synthetic endpoint files under `cloud/` and their local tests.
+  This is not authority to deploy, host, create cloud resources, change DNS, or
+  incur cost. The implementor must not edit this file, `docs/idea.md`, or
+  `docs/spec.md`; broaden or weaken the contract; commit; push; create a pull
+  request; alter remotes; or flash/erase hardware. A specification problem is
+  reported to the orchestrator, not repaired by changing the contract.
 - Gemini in Antigravity is a manually invoked, independent, read-only reviewer.
   Its repository rules are in `GEMINI.md`. It does not decide whether a finding
   is accepted.
@@ -63,6 +66,9 @@ prepared.
 - Never perform network work in an LVGL or touch callback.
 - Network, host, router, SSID, DHCP/static-IP, and access-point settings are
   operator-owned. Never change them without action-specific approval.
+- Building and loopback-testing endpoint code never authorizes deployment,
+  public hosting, DNS changes, cloud-account changes, or publication of a
+  credential or private endpoint.
 - Never flash, erase, repartition, or perform another destructive device action
   without explicit approval.
 - Keep credentials, tokens, private endpoints, generated `sdkconfig` values,

@@ -10,14 +10,18 @@
 
 **Milestone-two evidence-review date:** 2026-08-12
 
+**Milestone-three implementation-review date:** 2026-08-12
+
+**Milestone-three correction-review date:** 2026-08-12
+
 **Decision owner:** Sol Ultra orchestrator
 
-**Latest review state:** No actionable milestone-one or milestone-two findings
-remain. Milestone one is `Partial / Unverified` because exact physical timing
-and gesture boundaries remain uninstrumented. Qualitative milestone-two
-physical behavior now satisfies `AC-M2-03`; milestone two remains
-`Implemented / Unverified` because `AC-M2-04` comparative input-power evidence
-is unavailable.
+**Latest review state:** No accepted Blocker, High, or Medium implementation
+finding remains in M1, M2, or M3. The accepted M3 cycle-one corrections pass a
+second independent review and orchestrator source adjudication. One additional
+Low README status defect was corrected directly. M3 remains
+`Implemented / Unverified`; deployment and `AC-M3-05` physical WSS evidence
+remain separately unapproved and Required.
 
 This document evaluates Gemini's manually returned reviews against the current
 `docs/idea.md`, `docs/spec.md`, implementation, host/build evidence, and the
@@ -386,3 +390,233 @@ initial candidate and it reported **No actionable findings**.
 - The complete feature-branch candidate is eligible for a commit-and-push
   proposal. No staging, commit, push, PR, merge, or `main` update occurs without
   separate explicit user approval.
+
+## Milestone-three implementation review — cycle one
+
+### Returned review result
+
+Gemini inspected the complete M3 candidate, the exact managed WebSocket client,
+the endpoint and locks, and the governing documents. It independently passed
+the eight-suite strict and sanitizer host executables and the six-test Node.js
+24 loopback endpoint suite. It inspected the existing clean ESP-IDF build and
+reported **No actionable findings** without changing the repository.
+
+Those test and build observations are accepted at their stated non-hardware
+boundaries. The no-findings conclusion is rejected. The orchestrator compared
+the callback control flow with both resolved runtime implementations and found
+the defects below.
+
+### O-M3-001 — the mandatory keepalive pong terminates an active offer
+
+**Severity:** High
+
+**Affected:** `main/main.c` WebSocket data callback; `P-003`, `P-005`,
+`TIM-002`, `NET-006`, `MSG-003`, `AC-M3-05`.
+
+**Decision:** Accepted.
+
+The selected `esp_websocket_client` 1.8.0 defaults a zero
+`ping_interval_sec` to ten seconds and sends a PING while connected. The exact
+Node `ws` 8.21.0 endpoint defaults `autoPong` to true. The managed client first
+dispatches every received frame, including PONG, as `WEBSOCKET_EVENT_DATA`, and
+only afterward clears its internal pong-wait state. The application sends that
+opcode through offer admission; rejection then calls
+`signal_transport_terminal_from_callback()`. After the offer has been admitted,
+that path queues candidate expiry.
+
+Consequently the selected client and selected endpoint deterministically create
+a valid PONG at about ten seconds, and the current firmware misclassifies it as
+an application protocol failure. A normal unresolved offer can become terminal
+`EXPIRED` roughly seven seconds after appearing, before its frozen twenty-second
+deadline. Gemini correctly observed that control frames do not pass offer
+admission, but missed the terminal side effect of that rejection.
+
+The smallest correction is to classify WebSocket control opcodes before the
+application message boundary: PING/PONG must not enter offer admission or alter
+domain state, while CLOSE follows the existing connection-loss path. Do not
+disable keepalive, extend its interval, or add heartbeat machinery as a
+workaround.
+
+### O-M3-002 — rejected post-admission data reaches the reducer as expiry
+
+**Severity:** Medium
+
+**Affected:** `main/main.c` WebSocket data callback; `FSM-008`, `FSM-012`,
+`NET-005`, `NET-006`, `MSG-003`.
+
+**Decision:** Accepted.
+
+The single admission function intentionally returns false for every malformed,
+binary, fragmented, unequal, or repeated application frame. The outer callback
+currently treats every false result as transport terminal. Before admission it
+queues a harmless but still reducer-visible expiry event in `DRAFT`; after
+admission it can move `READY` or `OFFERED` to `EXPIRED`. This contradicts
+`MSG-003`, which says those inputs do not reach LVGL or the reducer, and broadens
+`NET-006` from actual connection loss to rejected application data.
+
+The correction must keep pre-admission protocol failure terminal and dark
+without injecting a domain event. Once the one exact offer has been admitted,
+later application frames must be rejected/ignored at the boundary without a
+second offer, candidate expiry, UI mutation, or result mutation. This needs
+direct classification, not a general parser or protocol state machine.
+
+### O-M3-003 — critical network signals are latched before queue acceptance
+
+**Severity:** Medium
+
+**Affected:** `main/main.c` network callbacks and owner retry helper;
+`ARCH-002`, `NET-005`, `NET-006`.
+
+**Decision:** Accepted.
+
+The adapter uses intentional zero-wait queue sends and explicitly acknowledges
+that they may fail. However, `websocket_start_signaled` and
+`expiry_signaled_generation` are set before their corresponding queue send is
+known to have succeeded. A full queue can therefore permanently suppress the
+only WSS-start signal, leaving a silent `DRAFT`, or suppress the existing owner
+retry for candidate expiry, allowing a disconnected `READY`/`OFFERED` run to
+continue toward offer or decline.
+
+The correction must remain within the existing queue and owner loop. A failed
+pre-admission network-ready signal should produce the existing bounded terminal
+stop rather than a silent wait. An expiry generation must be considered
+signaled only after its event was successfully queued; if the callback's
+zero-wait send fails, the existing serialized owner check can retry as queue
+space is drained. Do not add a task, queue, blocking callback send, timer,
+connection manager, or generalized reliable-delivery layer.
+
+### O-M3-004 — current architecture evidence contains stale contradictions
+
+**Severity:** Low
+
+**Affected:** `docs/design.md`, `docs/handoffs/implementation-result.md`;
+`P-005`, `VER-012`, `VER-013`.
+
+**Decision:** Accepted.
+
+The design's M1/M2 boundary text and event diagram say the production synthetic
+interruption seam is retained, while its M3 section and known-gaps section
+correctly say that the runtime function/header/pointer were deleted. The test
+matrix also repeats one single-tap bullet. Finally, the M3 trace row says source
+and host tests cover platform terminal failure/result behavior even though the
+host target does not compile `main/main.c`. Pure reducer/controller/protocol
+coverage is real, and platform source/build inspection is real; they must not be
+conflated.
+
+Delete the duplicate/stale statements and describe each evidence class
+truthfully. Do not restore the orphan seam or add platform mocks.
+
+### Cycle-one decision
+
+- Accepted findings: zero Blocker, one High, two Medium, and one Low.
+- M3 is not eligible for deployment, physical WSS verification, commit, or
+  push while these findings remain.
+- The correction is limited to direct control-frame/application-frame
+  classification, reliable use of the existing critical network signals, and
+  truthful design/handoff cleanup.
+- No product decision, requirement, endpoint feature, dependency, retry,
+  reconnect, acknowledgement, persistence, provisioning, deployment, or test
+  framework expansion is authorized.
+- `AC-M3-05` remains Required. No real credential, operator-network change,
+  deployment, device connection, flash, serial action, or hardware test is
+  authorized by this adjudication.
+
+## Milestone-three implementation review — cycle two
+
+### Returned review result
+
+Gemini inspected the complete corrected candidate, governing contract,
+cycle-one adjudication, resolved WebSocket client and public transport opcodes,
+endpoint, tests, and current ESP-IDF build evidence. It reran the eight-suite
+strict and sanitizer host targets and the six-test Node.js 24 loopback suite.
+It reported **No actionable findings** and changed no repository file.
+
+The passing test/build observations are accepted only at their disclosed
+boundaries. The orchestrator independently reran the same host and sanitizer
+suites, observed all eight named tests, reran the Node suite with loopback-only
+permission, checked the current ESP-IDF artifact and map, and reran whitespace,
+generated-output, configuration-classification, forbidden-boundary, and
+non-disclosing security checks. Those checks passed.
+
+### Orchestrator validation of O-M3-001 through O-M3-004
+
+- PING and PONG now return before application admission, and the resolved
+  managed client continues its built-in control processing after the callback.
+  CLOSE uses the single terminal gate. The ten-second keepalive remains enabled;
+  no timing workaround or heartbeat layer was added.
+- Pre-admission rejected application data wakes the existing owner with a
+  platform-only `NETWORK_READY` input and stops terminal/dark. Post-admission
+  application data returns at the boundary and cannot expire, readmit, or
+  mutate the candidate.
+- Failed network-ready and expiry sends release their reservations. The owner
+  retries current expiry while draining the same queue and discards older
+  non-expiry work for an admitted unresolved `READY`/`OFFERED` candidate.
+- Design and result evidence now distinguish host-executed pure C from
+  platform source/build inspection, and the deleted runtime interruption seam
+  is consistent with the retained controller behavior/tests.
+
+No correction added a task, queue, timer, reconnect, retry layer, parser,
+connection manager, acknowledgement, persistence path, deployment mechanism,
+platform mock, or broader product behavior.
+
+### Corrections to Gemini's concurrency explanations
+
+The no-findings result remains valid, but three statements in the returned
+analysis are not accepted literally:
+
+1. `SEAL_INPUT_NETWORK_READY` is not converted to `SEAL_DOMAIN_STALE` or sent
+   through the reducer. `seal_controller_handle()` handles it directly as a
+   platform no-op. The terminal owner then refuses WSS start and performs
+   cleanup. The conclusion of no domain/LVGL mutation is correct; the stated
+   path was not.
+2. Disconnect-versus-controller ordering is not linearized by
+   `decision_resolved`. Immediately before handling a dequeued event, the owner
+   reads terminal/admission/state under `s_adapter_mux`. If terminal won the
+   mux first, non-expiry work is discarded. If the owner won first, that
+   already-dequeued event is the earlier operation; a callback that overlaps
+   afterward may mark terminal, while the claimed event completes and
+   `record_controller_state()` preserves any resulting decision. This is the
+   defensible ordering point. Gemini's claim that every disconnect before
+   `record_controller_state()` is caught by the earlier discard gate is false.
+3. `finish_terminal_transport()` does not stop every initialized client handle;
+   it stops a handle recorded as connected. Nevertheless, the review produced
+   no reachable lasting post-terminal session: terminal established before the
+   start reservation prevents start, while a start reservation that wins the
+   mux is ordered before a later Wi-Fi/transport failure; the selected client
+   has automatic reconnect disabled and its resolved error path sets
+   `run = false` and exits. A physical FreeRTOS/network interleaving remains an
+   honest `AC-M3-05` gap, not proof of a current defect.
+
+These corrections prevent the review prose from becoming stronger evidence
+than the source. They do not require firmware or test changes.
+
+### O-M3-005 — README reports M3 as unimplemented
+
+**Severity:** Low
+
+**Affected:** `README.md`; `VER-012`, `VER-013`.
+
+**Decision:** Accepted and corrected by the orchestrator.
+
+The README's current-status row still said neither endpoint nor firmware
+transport had been implemented. That was true at contract promotion but false
+for the reviewed candidate. The smallest correction changes only that row to
+`Implemented / Unverified`, names the existing endpoint/firmware/local checks,
+and keeps deployment and physical WSS Required. No source of truth, firmware,
+test, dependency, configuration, or behavior changed.
+
+### Final M3 implementation-review decision
+
+- `O-M3-001` through `O-M3-004` are corrected and independently reviewed.
+- Zero accepted **Blocker**, **High**, or **Medium** findings remain.
+- The one additional accepted **Low** status-document finding is corrected.
+- M3 remains **Implemented / Unverified**. Local evidence satisfies the
+  implementation boundaries of `AC-M3-01` through `AC-M3-04`; it does not
+  establish deployment or `AC-M3-05`.
+- Hosting provider, public hostname, DNS/TLS deployment, cost, real
+  credentials, operator-network use, device configuration, flash, and physical
+  WSS verification remain separate decisions/actions and are not authorized by
+  this adjudication.
+- The complete feature-branch candidate is eligible for an M3 implementation
+  commit-and-push proposal. No staging, commit, push, PR, merge, deployment, or
+  hardware action occurs without the applicable separate user approval.

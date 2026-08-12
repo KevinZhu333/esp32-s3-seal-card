@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "seal_controller.h"
 #include "seal_domain.h"
+#include "seal_protocol.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -44,7 +45,7 @@ static const seal_effect_t *find_effect(const seal_effects_t *effects,
 }
 
 static bool boot_to_ready(seal_controller_t *controller,
-                          uint64_t t0_ms,
+                          uint64_t admission_ms,
                           seal_effect_t *offer_schedule)
 {
     seal_controller_init(controller);
@@ -52,29 +53,31 @@ static bool boot_to_ready(seal_controller_t *controller,
     CHECK(controller->domain.generation == 1);
 
     const seal_effects_t started = seal_controller_handle(
-        controller, input(SEAL_INPUT_UI_STARTED, t0_ms, 1));
+        controller, input(SEAL_INPUT_UI_STARTED, 0, 1));
     CHECK(controller->domain.state == SEAL_STATE_DRAFT);
-    const seal_effect_t *candidate = find_effect(
-        &started, SEAL_EFFECT_ENQUEUE_EVENT, SEAL_INPUT_CANDIDATE_READY);
-    CHECK(candidate != NULL);
+    CHECK(started.count == 1);
+    CHECK(find_effect(&started,
+                      SEAL_EFFECT_ENQUEUE_EVENT,
+                      SEAL_INPUT_CANDIDATE_READY) == NULL);
 
-    const seal_effects_t ready = seal_controller_handle(controller,
-                                                        candidate->event);
+    const seal_effects_t ready = seal_controller_handle(
+        controller,
+        input(SEAL_INPUT_CANDIDATE_READY, admission_ms, 1));
     CHECK(controller->domain.state == SEAL_STATE_READY);
     const seal_effect_t *schedule = find_effect(
         &ready, SEAL_EFFECT_SCHEDULE_EVENT, SEAL_INPUT_OFFER_DUE);
     CHECK(schedule != NULL);
-    CHECK(schedule->due_ms == t0_ms + SEAL_OFFER_DELAY_MS);
+    CHECK(schedule->due_ms == admission_ms + SEAL_OFFER_DELAY_MS);
     *offer_schedule = *schedule;
     return true;
 }
 
 static bool boot_to_offer(seal_controller_t *controller,
-                          uint64_t t0_ms,
+                          uint64_t admission_ms,
                           seal_effect_t *timeout_schedule)
 {
     seal_effect_t offer_schedule;
-    CHECK(boot_to_ready(controller, t0_ms, &offer_schedule));
+    CHECK(boot_to_ready(controller, admission_ms, &offer_schedule));
 
     const seal_effects_t early = seal_controller_handle(
         controller,
@@ -88,7 +91,7 @@ static bool boot_to_offer(seal_controller_t *controller,
     const seal_effect_t *schedule = find_effect(
         &offered, SEAL_EFFECT_SCHEDULE_EVENT, SEAL_INPUT_OFFER_TIMEOUT);
     CHECK(schedule != NULL);
-    CHECK(schedule->due_ms == t0_ms + SEAL_OFFER_DELAY_MS +
+    CHECK(schedule->due_ms == admission_ms + SEAL_OFFER_DELAY_MS +
                                   SEAL_OFFER_WINDOW_MS);
     *timeout_schedule = *schedule;
     return true;
@@ -322,6 +325,173 @@ static bool test_VER_003_gesture_interval_boundaries(void)
     return true;
 }
 
+// VER-009, MSG-001..MSG-005, ARCH-011: exact allocation-free protocol.
+static bool test_VER_009_fixed_protocol_and_rejections(void)
+{
+    static const uint8_t exact[] =
+        "{\"type\":\"offer\",\"offer_id\":\"demo-1\",\"open_loops\":3}";
+    static const uint8_t whitespace[] =
+        "{ \"type\":\"offer\",\"offer_id\":\"demo-1\",\"open_loops\":3}";
+    static const uint8_t extra_field[] =
+        "{\"type\":\"offer\",\"offer_id\":\"demo-1\",\"open_loops\":3,\"x\":0}";
+    static const uint8_t wrong_type[] =
+        "{\"type\":\"decision\",\"offer_id\":\"demo-1\",\"open_loops\":3}";
+    static const uint8_t wrong_value[] =
+        "{\"type\":\"offer\",\"offer_id\":\"demo-2\",\"open_loops\":3}";
+    uint8_t boundary[SEAL_PROTOCOL_MAX_FRAME_BYTES + 1] = {0};
+    const size_t exact_length = sizeof(exact) - 1;
+    const seal_protocol_frame_t valid = {
+        .data = exact,
+        .data_length = exact_length,
+        .payload_length = exact_length,
+        .payload_offset = 0,
+        .opcode = SEAL_PROTOCOL_TEXT_OPCODE,
+        .final = true,
+    };
+
+    seal_offer_admission_t admission = {0};
+    CHECK(seal_protocol_admit_offer(&admission, valid));
+    CHECK(admission.admitted);
+    CHECK(!seal_protocol_admit_offer(&admission, valid));
+    CHECK(!seal_protocol_admit_offer(NULL, valid));
+
+#define REJECT(frame_value)                                                     \
+    do {                                                                        \
+        seal_offer_admission_t rejected = {0};                                  \
+        CHECK(!seal_protocol_admit_offer(&rejected, (frame_value)));            \
+        CHECK(!rejected.admitted);                                              \
+    } while (0)
+
+    seal_protocol_frame_t frame = valid;
+    frame.data = NULL;
+    REJECT(frame);
+    frame = valid;
+    frame.opcode = 2;
+    REJECT(frame);
+    frame = valid;
+    frame.final = false;
+    REJECT(frame);
+    frame = valid;
+    frame.payload_offset = 1;
+    REJECT(frame);
+    frame = valid;
+    frame.data_length = exact_length - 1;
+    frame.payload_length = exact_length;
+    REJECT(frame);
+    frame = valid;
+    frame.data_length = exact_length - 1;
+    frame.payload_length = exact_length - 1;
+    REJECT(frame);
+    frame = valid;
+    frame.data = boundary;
+    frame.data_length = SEAL_PROTOCOL_MAX_FRAME_BYTES;
+    frame.payload_length = SEAL_PROTOCOL_MAX_FRAME_BYTES;
+    REJECT(frame);
+    frame.data_length = SEAL_PROTOCOL_MAX_FRAME_BYTES + 1;
+    frame.payload_length = SEAL_PROTOCOL_MAX_FRAME_BYTES + 1;
+    REJECT(frame);
+
+    const uint8_t *unequal[] = {whitespace, extra_field, wrong_type, wrong_value};
+    const size_t unequal_lengths[] = {
+        sizeof(whitespace) - 1,
+        sizeof(extra_field) - 1,
+        sizeof(wrong_type) - 1,
+        sizeof(wrong_value) - 1,
+    };
+    for (size_t index = 0; index < sizeof(unequal) / sizeof(unequal[0]);
+         ++index) {
+        frame = valid;
+        frame.data = unequal[index];
+        frame.data_length = unequal_lengths[index];
+        frame.payload_length = unequal_lengths[index];
+        REJECT(frame);
+    }
+#undef REJECT
+
+    size_t length = 0;
+    const char *decision = seal_protocol_decision(SEAL_DECISION_ACCEPTED,
+                                                  &length);
+    CHECK(decision != NULL);
+    CHECK(length <= SEAL_PROTOCOL_MAX_FRAME_BYTES);
+    CHECK(length == strlen(
+                        "{\"type\":\"decision\",\"offer_id\":\"demo-1\","
+                        "\"outcome\":\"accepted\"}"));
+    CHECK(memcmp(decision,
+                 "{\"type\":\"decision\",\"offer_id\":\"demo-1\","
+                 "\"outcome\":\"accepted\"}",
+                 length) == 0);
+
+    decision = seal_protocol_decision(SEAL_DECISION_DECLINED, &length);
+    CHECK(decision != NULL);
+    CHECK(length <= SEAL_PROTOCOL_MAX_FRAME_BYTES);
+    CHECK(length == strlen(
+                        "{\"type\":\"decision\",\"offer_id\":\"demo-1\","
+                        "\"outcome\":\"declined\"}"));
+    CHECK(memcmp(decision,
+                 "{\"type\":\"decision\",\"offer_id\":\"demo-1\","
+                 "\"outcome\":\"declined\"}",
+                 length) == 0);
+    CHECK(seal_protocol_decision(SEAL_DECISION_COUNT, &length) == NULL);
+    CHECK(length == 0);
+    CHECK(seal_protocol_decision(SEAL_DECISION_ACCEPTED, NULL) == NULL);
+    return true;
+}
+
+// VER-009, FSM-008/FSM-012, TIM-009: admission timing and terminal expiry.
+static bool test_VER_009_cloud_admission_and_expiry(void)
+{
+    seal_controller_t controller;
+    seal_effect_t offer_schedule;
+    CHECK(boot_to_ready(&controller, 7000, &offer_schedule));
+    CHECK(offer_schedule.due_ms == 10000);
+
+    seal_effects_t effects = seal_controller_handle(
+        &controller,
+        input(SEAL_INPUT_CANDIDATE_EXPIRED, 8000, 1));
+    CHECK(controller.domain.state == SEAL_STATE_EXPIRED);
+    CHECK(effects.count == 1);
+    CHECK(effects.items[0].kind == SEAL_EFFECT_PUBLISH_SNAPSHOT);
+    CHECK(effects.items[0].snapshot.presentation == SEAL_PRESENTATION_DARK);
+    CHECK(controller.offer_due_ms == 0);
+    CHECK(!controller.first_tap_pending);
+    CHECK(seal_controller_handle(&controller, offer_schedule.event).count == 0);
+    CHECK(seal_controller_handle(
+              &controller,
+              input(SEAL_INPUT_CANDIDATE_EXPIRED, 8001, 1))
+              .count == 0);
+    CHECK(controller.domain.state == SEAL_STATE_EXPIRED);
+
+    seal_effect_t timeout_schedule;
+    CHECK(boot_to_offer(&controller, 0, &timeout_schedule));
+    CHECK(seal_controller_handle(
+              &controller, input(SEAL_INPUT_TAP_RELEASE, 4000, 1))
+              .count == 0);
+    CHECK(controller.first_tap_pending);
+    effects = seal_controller_handle(
+        &controller,
+        input(SEAL_INPUT_CANDIDATE_EXPIRED, 5000, 1));
+    CHECK(controller.domain.state == SEAL_STATE_EXPIRED);
+    CHECK(effects.count == 1);
+    CHECK(effects.items[0].kind == SEAL_EFFECT_PUBLISH_SNAPSHOT);
+    CHECK(effects.items[0].snapshot.presentation == SEAL_PRESENTATION_DARK);
+    CHECK(!controller.first_tap_pending);
+    CHECK(controller.offer_deadline_ms == 0);
+    CHECK(seal_controller_handle(&controller, timeout_schedule.event).count ==
+          0);
+    CHECK(seal_controller_handle(
+              &controller, input(SEAL_INPUT_TAP_RELEASE, 5050, 1))
+              .count == 0);
+    CHECK(controller.domain.state == SEAL_STATE_EXPIRED);
+
+    CHECK(boot_to_ready(&controller, 0, &offer_schedule));
+    CHECK(seal_controller_handle(
+              &controller,
+              input(SEAL_INPUT_CANDIDATE_EXPIRED, 1000, 2))
+              .count == 0);
+    CHECK(controller.domain.state == SEAL_STATE_READY);
+    return true;
+}
+
 // FSM-001, FSM-008..FSM-010, ARCH-001: pure exhaustive reducer checks.
 static bool test_FSM_pure_reducer_stale_invalid_and_terminal(void)
 {
@@ -349,10 +519,13 @@ static bool test_FSM_pure_reducer_stale_invalid_and_terminal(void)
                 (state == SEAL_STATE_DRAFT &&
                  kind == SEAL_DOMAIN_CANDIDATE_READY) ||
                 (state == SEAL_STATE_READY && kind == SEAL_DOMAIN_OFFER_DUE) ||
+                (state == SEAL_STATE_READY &&
+                 kind == SEAL_DOMAIN_CANDIDATE_EXPIRED) ||
                 (state == SEAL_STATE_OFFERED &&
                  (kind == SEAL_DOMAIN_DOUBLE_TAP ||
                   kind == SEAL_DOMAIN_OFFER_TIMEOUT ||
-                  kind == SEAL_DOMAIN_INTERRUPTION)) ||
+                  kind == SEAL_DOMAIN_INTERRUPTION ||
+                  kind == SEAL_DOMAIN_CANDIDATE_EXPIRED)) ||
                 (state == SEAL_STATE_ACCEPTED &&
                  kind == SEAL_DOMAIN_LOCAL_COMPLETE) ||
                 (state == SEAL_STATE_ABORTED && kind == SEAL_DOMAIN_REQUEUE);
@@ -423,6 +596,10 @@ int main(void)
          test_VER_003_interruption_requeue_and_stale_generation},
         {"VER-003 gesture interval boundaries",
          test_VER_003_gesture_interval_boundaries},
+        {"VER-009 fixed protocol and rejections",
+         test_VER_009_fixed_protocol_and_rejections},
+        {"VER-009 cloud admission and expiry",
+         test_VER_009_cloud_admission_and_expiry},
         {"FSM pure reducer stale, invalid, and terminal",
          test_FSM_pure_reducer_stale_invalid_and_terminal},
         {"UI snapshot, fixed copy, sealed, and dark",
