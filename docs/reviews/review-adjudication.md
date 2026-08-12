@@ -4,12 +4,14 @@
 
 **Cycle-two date:** 2026-08-11
 
+**Physical-evidence review date:** 2026-08-12
+
 **Decision owner:** Sol Ultra orchestrator
 
-**Latest review state:** No actionable findings remain. The mechanical
-whitespace preflight correction is complete. Milestone one remains
-`Implemented / Unverified`, and user approval for the feature-branch commit and
-push is recorded.
+**Latest review state:** No actionable implementation or physical-evidence
+documentation findings remain. The accepted Low alignment finding is corrected.
+Milestone status is `Partial / Unverified` because exact physical timing and
+gesture boundaries remain uninstrumented.
 
 This document evaluates Gemini's manually returned reviews against the current
 `docs/idea.md`, `docs/spec.md`, implementation, host/build evidence, and the
@@ -202,3 +204,43 @@ required.
 - The working tree is eligible for a feature-branch commit proposal only. No
   staging, commit, push, PR, merge, or hardware action is authorized until the
   user explicitly approves the applicable action.
+
+## Physical-evidence documentation review
+
+Gemini independently reviewed the post-commit documentation-only diff, including
+the physical verification record, against `idea.md`, `spec.md`, and the supplied
+evidence boundary. It confirmed repository isolation, the expected five-file
+documentation scope, clean whitespace, and no firmware, tests, configuration,
+dependency, generated-file, credential, endpoint, or device-identifier change.
+
+### G-PHYS-001 — stale `VER-006` traceability wording
+
+**Gemini severity:** Low
+
+**Decision:** Accepted.
+
+The `VER-006` row still said status was capped at `Implemented / Unverified`.
+That accurately described the pre-flash condition but read as a current status
+after authorized qualitative physical observation moved the milestone to
+`Partial / Unverified`. The smallest correction now states both phases and
+retains the uninstrumented measurement boundary. No behavior, requirement, or
+evidence claim changed.
+
+### Residual gaps
+
+Gemini correctly treated the already disclosed exact timing tolerances,
+physical 49/50/500/501 ms gesture boundaries, hardware stress/interleaving
+coverage, and electrical panel-off/power state as residual gaps rather than new
+findings. The orchestrator accepts that classification.
+
+### Post-review decision
+
+- No accepted Blocker, High, or Medium findings exist.
+- The one accepted Low documentation finding is corrected.
+- No firmware, tests, product decisions, or requirements changed after
+  `e046e2c`.
+- Qualitative board boot, visible success, single-tap, and timeout evidence is
+  recorded; exact physical measurement gaps remain `Partial / Unverified`.
+- The documentation-only diff is eligible for a commit proposal. Staging,
+  commit, and push still require explicit user approval; no PR or merge is
+  proposed.

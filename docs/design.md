@@ -182,9 +182,10 @@ host executable with no board dependency. Test names/comments trace to
 - snapshot mapping, fixed copy, sealed timing, unresolved-offer presentation,
   and dark output.
 
-The ESP-IDF build proves integration and compile compatibility only. Physical
-display copy/layout, real touch recognition, timing tolerance, black-screen
-quality, and panel behavior require separately approved flash and observation.
+The ESP-IDF build proves integration and compile compatibility only. A
+separately approved normal flash and two user-observed runs now provide
+qualitative board evidence. Exact timing tolerances and physical gesture
+boundaries remain uninstrumented; see `docs/reviews/physical-verification.md`.
 
 ## Current implementation status
 
@@ -194,17 +195,20 @@ quality, and panel behavior require separately approved flash and observation.
 | Official upstream selection | Verified | Commit, toolchains, managed versions, paths, and Apache-2.0 obligations recorded in `docs/upstream.md`. |
 | Official baseline import | Implemented / Unverified | Authorized files were copied/adapted from the exact commit; Apache-2.0 license and attribution are present. |
 | Domain reducer and controller | Implemented / Unverified | Real production sources pass host tests; physical scheduling is not implied. |
-| LVGL card and dark presentation | Implemented / Unverified | Three-presentation renderer compiles; no display observation was authorized. |
-| Gesture/timing behavior | Implemented / Unverified | Boundary, timeout, duplicate, stale-generation, and requeue host tests pass; real touch/timing remain unobserved. |
+| LVGL card and dark presentation | Verified | The user observed initial black, exact offer copy, “Sealed”, outcome black, timeout black, and no residual or negative UI on the target board. |
+| Gesture/timing behavior | Partial / Unverified | A valid physical double-tap resolved once, and one physical single tap did nothing while the offer stayed visible. Host boundaries pass, but exact physical 50/500 ms and timing tolerances were not instrumented. |
 | ESP-IDF build | Implemented / Unverified | Clean ESP-IDF 6.0.2 compilation resolves managed BSP 3.0.0 and LVGL 9.5.0; compilation is not board evidence. |
 | Automated tests | Implemented / Unverified | One CTest executable contains six named host suites; it compiles with strict warnings and passes against production reducer/controller sources. |
 | P-005 simplicity review | Verified | Cycle-two independent review inspected the corrected tree and reported no actionable findings; the orchestrator validated the result. |
-| Physical display/touch/timing | Required | Flash and hardware interaction are not authorized for the implementor. |
+| Physical board boot | Verified | Commit `e046e2c` booted with ESP-IDF 6.0.2; CO5300, CST9217, and LVGL initialized without an application error or restart. |
+| Physical display/touch/timing | Partial / Unverified | Success and timeout journeys were observed qualitatively. Numerical timing tolerances and physical gesture boundaries remain unmeasured. |
 
 ## Known gaps
 
-- Display layout, physical touch-release behavior, black-screen quality, and
-  timing tolerances remain unobserved because no device action was authorized.
+- Exact ±0.25 s offer/timeout scheduling, the 0.8–1.2 s confirmation interval,
+  sub-0.5 s decline rendering, and physical 50/500 ms gesture boundaries were
+  not instrumented. The user observed the intended approximate timing and no
+  visible anomaly.
 - The official managed BSP dependency graph necessarily resolves board-level
   codec and USB components, but `COMPONENTS main` limits the build graph and the
   application has no audio, network, Bluetooth, OTA, sensor, or storage runtime
@@ -226,13 +230,13 @@ quality, and panel behavior require separately approved flash and observation.
 | P-003 | Architecture contains no network, persistence, or real-data component. |
 | P-004 | Scope audit plus complete diff/untracked-file review. |
 | P-005 | The fixed settlement event, eight-slot timer pool, and unused snapshot policy/deadline fields were deleted; the remaining bounded handshake exists only for the frozen timestamp-order requirement. |
-| UI-001 | `OFFER` snapshot and fixed-label renderer test. |
+| UI-001 | `OFFER` snapshot/fixed-label renderer test plus exact physical copy observed. |
 | UI-002 | State-to-presentation projection test for all eight states. |
-| UI-003 | Single-tap controller tests assert no transition/snapshot change. |
-| UI-004 | Gesture state/generation gate and before/after-offer tests. |
-| UI-005 | `FULFILLED` sealed phase and 0.8–1.2 s confirmation test. |
-| UI-006 | `DECLINED` dark projection and absence-of-dialogue inspection. |
-| UI-007 | Fresh black screen inspection and no interruption widget/source scan. |
+| UI-003 | Controller tests plus one physical single tap with no visible response. |
+| UI-004 | Gesture state/generation tests plus one accepted physical double-tap; physical boundary values remain uninstrumented. |
+| UI-005 | `FULFILLED` timing test plus physically observed “Sealed” then black; exact duration was not instrumented. |
+| UI-006 | `DECLINED` projection test plus physically observed timeout-to-black without dialogue. |
+| UI-007 | Physically observed black output without residual UI plus no interruption widget/source scan. |
 | FSM-001 | Pure enum/state definition and exhaustive transition tests. |
 | FSM-002 | Construction plus explicit candidate-ready reducer test. |
 | FSM-003 | Generation-tagged offer-due transition test. |
@@ -244,13 +248,13 @@ quality, and panel behavior require separately approved flash and observation.
 | FSM-009 | Invalid-state and stale-generation table tests. |
 | FSM-010 | Closed decision latch and duplicate-event tests. |
 | FSM-011 | Snapshot mailbox/render boundary inspection and mapping tests. |
-| TIM-001 | Monotonic UI-start/offer scheduling test; physical target deferred. |
-| TIM-002 | Recorded 20 s deadline plus direct timeout controller test; physical target deferred. |
+| TIM-001 | Monotonic UI-start/offer scheduling test plus approximately three-second physical observation; ±0.25 s remains uninstrumented. |
+| TIM-002 | Recorded 20 s deadline/controller test plus approximately twenty-second physical observation; ±0.25 s remains uninstrumented. |
 | TIM-003 | 49/50/500/501 ms and single-tap expiry tests. |
-| TIM-004 | No auto-off/dark timer exists; `OFFERED` projects `OFFER` until resolution. |
-| TIM-005 | Confirmation-expired controller event and snapshot timing test. |
-| TIM-006 | Immediate decline-dark projection; physical latency deferred. |
-| TIM-007 | Controller watchdog/cap assertion and later physical observation. |
+| TIM-004 | No auto-off path exists, and the physical offer remained visible for the unresolved timeout window. |
+| TIM-005 | Confirmation-expired test plus approximate physical observation; the 0.8–1.2 s tolerance remains uninstrumented. |
+| TIM-006 | Immediate decline-dark projection and physical transition observed; sub-0.5 s latency was not instrumented. |
+| TIM-007 | Controller watchdog/cap assertion plus physical success and timeout outcomes visibly dark well within ten seconds. |
 | TIM-008 | 64-bit timestamps, strict deadline comparison, source-level producer-order handshake, before/exact-deadline tests, and stale token tests. |
 | ARCH-001 | Pure reducer headers/source have no platform dependencies; host build. |
 | ARCH-002 | Callback source inspection shows bounded capture/order bookkeeping and zero-wait queue sends only. |
@@ -267,4 +271,4 @@ quality, and panel behavior require separately approved flash and observation.
 | VER-003 | Named negative, boundary, duplicate, stale, and requeue tests. |
 | VER-004 | Recorded diff check, status/untracked list, and hygiene scan. |
 | VER-005 | Structured handoff separates inspection/build/test/physical evidence. |
-| VER-006 | Implementation status capped at `Implemented / Unverified`. |
+| VER-006 | Pre-flash status was capped at `Implemented / Unverified`; qualitative physical evidence now supports `Partial / Unverified`, with exact measurement gaps disclosed. |

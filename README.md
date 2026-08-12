@@ -10,9 +10,10 @@ integration.
 
 ## Current status
 
-**Implemented / Unverified** — the offline firmware, host tests, and ESP-IDF
-6.0.2 build exist. No physical display, touch, timing, or panel behavior has
-been verified.
+**Partial / Unverified** — the offline firmware, host tests, ESP-IDF 6.0.2
+build, normal board boot, visible success path, single-tap no-op, and timeout
+path have been observed. Exact physical timing tolerances and gesture boundaries
+remain uninstrumented.
 
 Foundational demo rule: prefer deleting or reducing code over adding
 abstractions or speculative flexibility. Keep only complexity required by the
