@@ -1,7 +1,9 @@
-# Milestone-one product contract
+# Product contract
 
-**Contract status:** Stable and approved for the bounded milestone-one
-implementation on 2026-08-11.
+**Contract status:** Milestone one was approved on 2026-08-11. The bounded
+milestone-two electrical-dark extension was approved on 2026-08-12. Both are
+stable. When the user manually runs the M2 handoff, it authorizes only the
+explicit terminal-output slice.
 
 Normative statements use stable IDs. Product changes require the approval flow
 in `AGENTS.md`; implementation and review may not edit this contract.
@@ -10,11 +12,13 @@ in `AGENTS.md`; implementation and review may not edit this contract.
 
 The goal is one offline, synthetic, presentable seal-card journey on the
 ESP32-S3-Touch-AMOLED-1.75C with deterministic state, gesture, timing, and dark
-screen behavior.
+screen behavior, followed by one bounded experiment in measurably reducing
+terminal display output power.
 
 It is not a launcher, task application, connectivity prototype, sensor-fusion
-prototype, audio system, persistence layer, cloud client, or power benchmark.
-All excluded items in `docs/idea.md` are intentional limitations.
+prototype, audio system, persistence layer, cloud client, or general power,
+battery, sleep, or wake framework. All excluded items in `docs/idea.md` are
+intentional limitations.
 
 ## Terminology
 
@@ -29,8 +33,12 @@ All excluded items in `docs/idea.md` are intentional limitations.
   deadline.
 - **Resolved outcome** — `FULFILLED`, `DECLINED`, or `EXPIRED`. `ABORTED` is not
   resolved because the same candidate returns to `READY`.
-- **Dark** — a solid-black, no-dialogue presentation. It does not claim panel
-  electrical sleep in this milestone.
+- **Dark** — a solid-black, no-dialogue presentation. By itself it makes no
+  electrical-power claim.
+- **Electrical dark** — terminal dark after the approved managed-BSP
+  brightness-zero request, with a repeatable external board-input reduction
+  satisfying AC-M2-04. It does not mean panel sleep, `DISPOFF`, rail-off, or MCU
+  sleep.
 - **Local fulfillment** — completion of only the synthetic offline flow; it is
   not a task, network, or backend write.
 
@@ -42,8 +50,10 @@ completion/requeue events. No network, microphone, IMU, call, DND, driving,
 message, Bluetooth, or real-data input exists.
 
 Outputs are a domain transition/snapshot and one of three presentations: black,
-the fixed offer card, or the fixed “Sealed” confirmation. Diagnostic output is
-limited to non-private state/event identifiers and errors.
+the fixed offer card, or the fixed “Sealed” confirmation. Milestone two adds one
+managed-BSP brightness-off request after the current `FULFILLED` or `DECLINED`
+journey reaches terminal dark. Diagnostic output is limited to non-private
+state/event identifiers and errors.
 
 ## Stable requirements
 
@@ -127,6 +137,23 @@ limited to non-private state/event identifiers and errors.
   generation tokens. At the exact offer deadline, timeout wins; the second tap
   must carry a timestamp strictly earlier than the deadline.
 
+### Terminal display output — PWR
+
+- **PWR-001:** Milestone two shall preserve the milestone-one card copy,
+  states, transitions, gesture boundaries, offer and timeout timing, sealed
+  confirmation, privacy boundary, and offline-only behavior.
+- **PWR-002:** While the current journey is unresolved, especially while
+  `OFFERED`, firmware shall not request terminal display power reduction.
+- **PWR-003:** After `FULFILLED` confirmation ends or `DECLINED` renders dark,
+  firmware shall request `bsp_display_backlight_off()` exactly once for the
+  resolved run. Initial `DRAFT`/`READY` dark and interruption/requeue dark shall
+  not trigger it.
+- **PWR-004:** A failed brightness-off request shall leave the UI visually
+  dark, produce at most one non-private diagnostic, and shall not retry,
+  restart, or alter the domain result.
+- **PWR-005:** Terminal electrical dark shall have no application wake path.
+  Touches shall do nothing; reset or power cycle shall begin a new run.
+
 ### Ownership and concurrency — ARCH
 
 - **ARCH-001:** The state machine shall be independent of LVGL, BSP/hardware
@@ -141,6 +168,15 @@ limited to non-private state/event identifiers and errors.
   work, or perform network work.
 - **ARCH-006:** Requeue, local completion, and stale-timer handling shall cross
   the same event boundary as external inputs rather than bypassing the reducer.
+- **ARCH-007:** Terminal display-output policy shall remain outside the pure
+  domain reducer and shall be derived from the existing resolved state and dark
+  presentation in the LVGL-owning UI path. No new domain state or event shall
+  be added for milestone two.
+- **ARCH-008:** Milestone two shall use only the existing managed BSP public
+  API. It shall not import AXP2101 code, write PMU/charger registers, switch
+  board rails, obtain private display handles, vendor or patch a BSP, replace
+  display initialization, use panel `DISPOFF`, add a power task or manager, use
+  LVGL-adapter sleep, or enter MCU light/deep sleep.
 
 ### Privacy and configuration — SEC
 
@@ -175,6 +211,14 @@ limited to non-private state/event identifiers and errors.
 - **VER-006:** Without separately approved flash and physical observation, the
   highest honest milestone status is `Implemented / Unverified`, not
   `Verified`.
+- **VER-007:** “Electrical dark” may be reported only when external board-input
+  measurement under AC-M2-04 shows a repeatable material reduction from the
+  milestone-one black-only baseline. Source inspection, a successful call,
+  logs, black pixels, build success, or internal telemetry are not power
+  evidence.
+- **VER-008:** If the AC-M2-04 measurement is performed and fails, milestone
+  two shall be `Blocked`; implementation shall not add a second mechanism
+  without a newly approved product decision.
 
 ## End-to-end milestone-one journey
 
@@ -190,6 +234,17 @@ limited to non-private state/event identifiers and errors.
 5. Alternatively, a synthetic interruption passes through `ABORTED`, clears the
    card and gesture/deadline state, returns the same candidate to `READY`, and
    offers it again after three seconds.
+
+## End-to-end milestone-two extension
+
+1. The milestone-one journey remains unchanged through its black terminal
+   presentation.
+2. When the success confirmation expires or decline becomes dark, the existing
+   LVGL-owned render-change path makes one public BSP brightness-off request.
+3. The display remains visually dark, touches do not wake it, and only reset or
+   power cycle begins another run.
+4. External board-input measurement determines whether the result earns the
+   name “electrical dark”; the firmware does not measure or infer its own power.
 
 ## Frozen invariants and edge cases
 
@@ -209,7 +264,12 @@ limited to non-private state/event identifiers and errors.
 - If display initialization fails, firmware may report a non-sensitive error but
   shall not claim or fabricate the journey.
 - The milestone intentionally does not exercise a runtime path into `EXPIRED`.
-- Visual black is not evidence of electrical panel-off or low-power behavior.
+- Visual black and a successful brightness call are not electrical-power
+  evidence; only AC-M2-04 can establish the bounded electrical-dark claim.
+- Initial `DRAFT`/`READY` dark and `ABORTED`/requeue dark must remain capable of
+  showing the next offer and therefore cannot request terminal brightness off.
+- Failure of the one-call M2 hypothesis is not authority to add a fallback,
+  power framework, or broader hardware control.
 - Simplicity is evaluated as contract compliance, not style: future-proofing is
   not a justification, and the smallest direct design that satisfies the
   current IDs is preferred.
@@ -223,3 +283,8 @@ limited to non-private state/event identifiers and errors.
 | AC-M1-03 — repository hygiene | VER-004 checks pass and the diff contains only the approved slice, attribution, tests, design truth, and handoff, with no avoidable complexity under P-005. |
 | AC-M1-04 — physical presentation | After a separately approved flash, observed card copy, touch behavior, and timing meet UI-001–UI-007 and TIM-001–TIM-007. Until then this is unverified. |
 | AC-M1-05 — architecture | Inspection shows P-005, ARCH-001–ARCH-006, and SEC-001–SEC-004 are satisfied with no forbidden runtime path or unjustified mechanism. |
+| AC-M2-01 — preserved journey | Existing milestone-one host tests pass unchanged in behavioral meaning, the clean ESP-IDF 6.0.2 build passes with the pinned components, and inspection finds no product, FSM, gesture, or timing expansion. |
+| AC-M2-02 — bounded mechanism | The complete behavioral change is one terminal, UI-owned public-BSP brightness-off action using the existing render-change gate, plus one direct error report. Added state or another mechanism is a defect unless proven necessary for a current requirement. |
+| AC-M2-03 — active offer | After separately approved board action, initial dark, the offer, double-tap success, confirmation, timeout, and terminal dark remain as previously observed; the full unresolved offer remains visible. |
+| AC-M2-04 — electrical evidence | Using the same board, supply voltage, cable, instrument, ESP-IDF/component configuration, and settled sampling method, with firmware differing only by the reviewed M2 change, collect three 30-second M1 black-only samples and three 30-second M2 terminal-dark samples. Every M2 result shall be lower than every M1 result by more than the instrument's stated uncertainty, and the M2 mean board-input power shall be at least 5% lower than the M1 mean. Record raw values, units, instrument, setup, and arithmetic. |
+| AC-M2-05 — honest result | If AC-M2-04 is unavailable, remain `Implemented / Unverified`; if it is performed and fails, report `Blocked`. Never relabel brightness zero as panel-off, sleep, or rail-off evidence. |

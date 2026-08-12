@@ -74,3 +74,35 @@ milestones but are not application bases for milestone one:
 
 Brookesia, Xiaozhi, phone-style launchers, the full upstream tree, and
 `myProject3` are explicitly excluded as application foundations.
+
+## Milestone-two read-only power inspection
+
+On 2026-08-12, the orchestrator inspected the following without importing or
+adapting source:
+
+- the selected upstream commit's
+  `examples/esp-idf/01_AXP2101/main/main.cpp`,
+  `port_axp2101.cpp`, `axp2101_registers.h`, `CMakeLists.txt`, and `Kconfig`;
+- managed BSP 3.0.0 display declarations and implementation;
+- resolved managed `espressif/esp_lcd_co5300` 2.1.0 implementation;
+- resolved managed `espressif/esp_lvgl_adapter` 0.6.3 sleep documentation; and
+- Waveshare's official board schematic linked from
+  <https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.75C>.
+
+The AXP2101 donor configures board power outputs, charging, IRQs, polling, and
+telemetry through raw PMU register operations. It is not approved for copying
+or adaptation in milestone two. The schematic places the LCD on
+shared `VCC3V3`; a PMU output change is therefore not a display-only control and
+is outside the safe bounded slice.
+
+Managed BSP 3.0.0 exposes `bsp_display_backlight_off()`, implemented as
+brightness zero through CO5300 command `0x51`. The CO5300 driver also supports
+panel `DISPOFF`, but the current high-level BSP start path retains its panel
+handle internally. Replacing that path, capturing a private handle, patching or
+vendoring the BSP, or adding adapter/MCU sleep would cost more mechanism and
+risk than the one-call demo hypothesis. None is authorized by the milestone-two
+contract.
+
+No new copied/adapted path or attribution obligation results from this
+inspection. Any future upstream import requires a separately approved map and
+the Apache-2.0 handling above.

@@ -1,21 +1,35 @@
 # Product decisions
 
-**Decision status:** Milestone one approved on 2026-08-11. Implementation
-status belongs in `docs/design.md`.
+**Decision status:** Milestone one was approved on 2026-08-11. The bounded
+milestone-two electrical-dark decisions were approved on 2026-08-12 and are
+promoted into `docs/spec.md`. Implementation status belongs in
+`docs/design.md`.
 
 The read-only product reference at
 `/Users/starspulse/Downloads/demo-kickoff.en(1) (1).html` was inspected for the
-one-bit, ephemeral interaction concept. Its wider always-on audio, cloud, task
-backend, networking, and accumulated project architecture are not part of this
-standalone milestone. The decisions below and the promoted requirements in
-`docs/spec.md` are authoritative.
+one-bit, ephemeral interaction concept and its longer-term cloud/device
+direction. Its accumulated architecture and identifiers are not imported into
+this standalone project. The approved decisions and the promoted requirements
+in `docs/spec.md` are authoritative.
 
 ## Purpose
 
-Prove the smallest presentable interaction on the target wearable: the device
-quietly surfaces one synthetic card, accepts one deliberate double-tap, gives a
-brief local confirmation, and gets dark again. The prototype tests the feel and
-technical shape of a one-bit offer without real user data or infrastructure.
+The long-term product is a quiet wearable endpoint for cloud-detected follow-up
+needs: a cloud-side system identifies one bounded interaction, delivers a
+privacy-safe offer to the device, the device renders an ephemeral card, and the
+user's one-bit result can return for backend handling.
+
+The current device milestones prove the smallest presentable part of that
+journey: the wearable surfaces one synthetic card, accepts one deliberate
+double-tap, gives a brief local confirmation, and gets dark again. This tests
+the feel and device-side shape before any real data, networking, or backend is
+approved.
+
+## Approved long-term direction
+
+| Decision | Approved direction | Boundary |
+| --- | --- | --- |
+| DEC-021 | The eventual product lets a cloud-side system send a bounded follow-up offer that needs user interaction; the wearable creates the ephemeral card locally and returns the one-bit outcome for backend handling. | This is roadmap direction, not an M1/M2 implementation requirement. Wi-Fi versus another link, application protocol, message schema, authentication, privacy filtering, retry/outbox behavior, and backend integration remain separate unapproved decisions. |
 
 ## Selected initial approach
 
@@ -92,7 +106,8 @@ visible follow-up UI. Panel sleep and power-consumption claims are deferred.
 These are deliberately unapproved and must not be inferred during milestone
 one:
 
-- electrical display-off and broader power/battery policy;
+- broader power, battery, charging, sleep, and wake policy beyond the approved
+  milestone-two terminal brightness-off experiment;
 - real QMI8658 interruption/idle semantics;
 - real ES7210 audio capture and privacy controls;
 - real task sources, persistence, fulfillment, or integrations;
@@ -100,15 +115,35 @@ one:
 - whether and how `DRAFT` or `EXPIRED` are driven by real candidate lifecycles;
 - production gesture tuning, accessibility, localization, and visual polish.
 
+## Approved milestone-two electrical-dark decisions
+
+These decisions were explicitly approved on 2026-08-12. Their normative form
+is in `docs/spec.md`; `docs/handoffs/m2-decision-draft.md` retains the approval
+record.
+
+| Decision | Approved choice | Reason |
+| --- | --- | --- |
+| DEC-014 | Preserve the milestone-one journey and state machine exactly; milestone two changes only the terminal display-output action. | Power behavior does not belong in the domain model. |
+| DEC-015 | Operationally, “electrical dark” means zero visible output plus a repeatable reduction in externally measured board-input power relative to milestone-one black-only operation. | A command name or black pixels cannot prove lower power. |
+| DEC-016 | After a resolved outcome has rendered black, make one call to the managed BSP 3.0.0 public `bsp_display_backlight_off()` function. | It is the smallest supported experiment and avoids owning the panel stack. |
+| DEC-017 | Do not import AXP2101 donor code, write PMU rails or charger registers, capture private handles, replace the managed BSP, rebuild display initialization, or add LVGL-adapter/MCU sleep machinery. | The display shares a board rail, and each alternative broadens risk and complexity beyond this demo slice. |
+| DEC-018 | The device does not wake within the application after terminal electrical dark; reset or power cycle starts a new run. | A wake policy would create a separate milestone. |
+| DEC-019 | Accept the slice only if an external meter shows the proposed repeatable reduction. If it does not, report `Blocked` and return for a new product decision without adding fallback mechanisms. | Failure of the minimal hypothesis is evidence, not permission to overengineer. |
+| DEC-020 | Keep failure behavior direct: remain visually black, emit at most one non-private diagnostic, and do not retry. | A manager, retry loop, or recovery state has no current user value. |
+
 ## Milestone sequence
 
 1. **Bootstrap — governance:** isolate the repository, freeze milestone-one
    decisions, record upstream, and prepare the manual handoff.
 2. **Milestone one — offline seal card:** import the minimal official baseline,
    implement and test the synthetic vertical slice, build it, and independently
-   review it. This is the only authorized implementation milestone.
-3. **Later milestones — unapproved:** power/battery, motion, audio, real data,
-   and networking may be proposed one bounded decision set at a time.
+   review it. Its qualitative board journey has been exercised; exact physical
+   timing and gesture boundaries remain uninstrumented.
+3. **Milestone two — terminal electrical dark:** test one public managed-BSP
+   brightness-off action after resolution and require external power evidence.
+   This is the only authorized implementation slice after milestone one.
+4. **Later milestones — unapproved:** broader power/battery, motion, audio, real
+   data, and networking may be proposed one bounded decision set at a time.
 
 ## Acceptance conditions
 
@@ -122,3 +157,13 @@ Milestone one is ready for implementation review when:
 - no forbidden scope, private material, generated local configuration, or
   firmware artifacts enter the review diff; and
 - status remains honest about the absence of flash and physical-board evidence.
+
+Milestone two is ready for independent review when:
+
+- every milestone-one behavior and existing host test remains intact;
+- the only behavioral delta is the direct terminal brightness-off request in
+  the existing UI-owned render path;
+- a clean ESP-IDF build and repository inspection show no excluded power,
+  sleep, wake, PMU, BSP, or measurement machinery; and
+- status remains `Implemented / Unverified` until separately approved physical
+  presentation and external power measurements are actually observed.

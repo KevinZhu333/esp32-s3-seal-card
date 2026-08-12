@@ -258,6 +258,11 @@ static void render_snapshot(const seal_snapshot_t *snapshot,
     switch (presentation) {
     case SEAL_PRESENTATION_DARK:
         render_dark();
+        if ((snapshot->state == SEAL_STATE_FULFILLED ||
+             snapshot->state == SEAL_STATE_DECLINED) &&
+            bsp_display_backlight_off() != ESP_OK) {
+            ESP_LOGE(TAG, "display brightness off failed");
+        }
         break;
     case SEAL_PRESENTATION_OFFER:
         render_offer(snapshot->generation);

@@ -23,7 +23,7 @@ Future milestones and hypothetical reuse do not justify code in this demo.
 
 ## Implemented architecture
 
-The milestone-one firmware implements six narrow boundaries:
+The firmware implements six narrow boundaries:
 
 1. **Official BSP bootstrap** starts the managed Waveshare display/touch stack.
 2. **Input adapters** in `main/main.c` capture 64-bit monotonic UI-start,
@@ -45,8 +45,11 @@ The milestone-one firmware implements six narrow boundaries:
    managed BSP 3.0.0 display lock; subsequent LVGL calls stay in the LVGL-owned
    callback context.
 
-No network component, persistence layer, real sensor source, audio path, or
-background fulfillment component exists in milestone one.
+Milestone two changes only the sixth boundary. After it renders a resolved
+`FULFILLED` or `DECLINED` snapshot dark, the existing presentation-change gate
+makes one public `bsp_display_backlight_off()` request and directly reports a
+failed return without retrying. No network component, persistence layer, real
+sensor source, audio path, or background fulfillment component exists.
 
 ## Seal-card state diagram
 
@@ -200,8 +203,9 @@ boundaries remain uninstrumented; see `docs/reviews/physical-verification.md`.
 | ESP-IDF build | Implemented / Unverified | Clean ESP-IDF 6.0.2 compilation resolves managed BSP 3.0.0 and LVGL 9.5.0; compilation is not board evidence. |
 | Automated tests | Implemented / Unverified | One CTest executable contains six named host suites; it compiles with strict warnings and passes against production reducer/controller sources. |
 | P-005 simplicity review | Verified | Cycle-two independent review inspected the corrected tree and reported no actionable findings; the orchestrator validated the result. |
-| Physical board boot | Verified | Commit `e046e2c` booted with ESP-IDF 6.0.2; CO5300, CST9217, and LVGL initialized without an application error or restart. |
-| Physical display/touch/timing | Partial / Unverified | Success and timeout journeys were observed qualitatively. Numerical timing tolerances and physical gesture boundaries remain unmeasured. |
+| Physical board boot | Verified | Commit `e046e2c` and the reviewed `20a699b-dirty` M2 application booted with ESP-IDF 6.0.2; CO5300, CST9217, and LVGL initialized without an application error or restart. |
+| Physical display/touch/timing | Partial / Unverified | M1 and M2 success and timeout journeys were observed qualitatively. Numerical timing tolerances and physical gesture boundaries remain unmeasured. |
+| Milestone-two terminal output | Implemented / Unverified | The five-line managed-BSP change passed independent review. Approved physical runs verified `AC-M2-03`, one BSP event per bounded resolved run, terminal-touch no-op, and reset/power-cycle brightness restoration. No input-power measurement was possible, so `AC-M2-04` and every electrical claim remain unverified. |
 
 ## Known gaps
 
@@ -218,8 +222,65 @@ boundaries remain uninstrumented; see `docs/reviews/physical-verification.md`.
   hardware.
 - The internal interruption seam and controller path exist and are tested, but
   milestone one deliberately supplies no runtime producer or visible control.
-- Electrical display-off, battery draw, IMU, audio, and networking are later
-  decisions, not partial milestone-one work.
+- Milestone-two physical presentation was observed without a visible anomaly,
+  but no inline USB power meter was available and no external board-input
+  measurement was performed. Broader battery, sleep, wake, IMU, audio, and
+  networking remain later decisions, not partial milestone-one or milestone-two
+  work.
+
+## Implemented milestone-two architecture
+
+**Implemented / Unverified — code, independent review, and qualitative physical
+presentation pass; comparative input power remains unverified.**
+
+The design preserves the reducer, controller, queue, timer, snapshots, and
+all milestone-one behavior. It adds no domain state, event, task, manager,
+timer, wake source, generalized power abstraction, or test-only seam. When the
+LVGL-owned renderer consumes `FULFILLED` after confirmation expiry or
+`DECLINED` with presentation `DARK`, it renders black as it does now and makes
+one public managed-BSP `bsp_display_backlight_off()` request. The existing
+presentation-change guard supplies one-shot behavior; adding another flag is
+unnecessary. Initial `DRAFT`/`READY` and `ABORTED`/requeue dark do not
+trigger the request. A failed request is reported once without retry and
+without changing the domain result.
+
+```mermaid
+flowchart LR
+    S["Existing terminal snapshot"] --> B["LVGL owner renders black"]
+    B --> O["One BSP brightness-off request"]
+    O --> M["External board-input measurement"]
+    O -->|"measurement unavailable"| U["Implemented / Unverified; no electrical claim"]
+    M -->|"gate passes"| V["Electrical-dark evidence"]
+    M -->|"gate fails"| X["Blocked; return to product decision"]
+```
+
+The approved candidate call sets CO5300 brightness to zero. It is not panel
+sleep, panel `DISPOFF`, power-rail, MCU-sleep, or wake implementation. The
+existing high-level BSP start path keeps its panel handle private; changing
+that startup path simply to issue a stronger command is outside this bounded
+hypothesis. The board schematic shows the display on shared `VCC3V3`, so
+AXP2101 rail switching is explicitly excluded. Only external measurement
+against the M1 black-only baseline can validate the electrical claim.
+
+Implementation touches firmware only in the existing UI-owned output path. The
+existing host suite remains behaviorally unchanged; creating a BSP mock,
+extracting a helper solely for tests, or changing the state machine would cost
+more complexity than the current requirement. External measurement comes only
+after independent review and separate action-specific hardware approval.
+
+The implementation changes only `main/main.c` by five production lines and
+changes no test. The unchanged strict host suite and ASan/UBSan suite each pass
+1/1, and a clean ESP-IDF 6.0.2 build resolves Waveshare BSP 3.0.0 and LVGL 9.5.0.
+The final ELF/map links `bsp_display_backlight_off` from the managed BSP into
+`main.c`. After independent review and explicit device approval, an
+application-only flash at `0x10000` passed hash verification. User-observed
+timeout and success runs verified the qualitative `AC-M2-03` journey without
+visible truncation, flash, residual frame, or flicker. Monitored resolved runs
+each emitted one BSP event, terminal touches produced no duplicate action, and
+reset plus full power removal restored a normally visible offer. These
+observations do not prove completed LVGL flush ordering under every timing
+condition. No inline USB power meter was available, so `AC-M2-04` was not run
+and no electrical claim is made.
 
 ## Spec-to-design traceability
 
@@ -265,10 +326,19 @@ boundaries remain uninstrumented; see `docs/reviews/physical-verification.md`.
 | SEC-001 | Fixed-copy assertions and non-disclosing repository/log scan. |
 | SEC-002 | Ignore rules plus tracked/untracked secret/generated-config scan. |
 | SEC-003 | Diff inspection confirms no operator/network configuration. |
-| SEC-004 | Handoff command log confirms no flash/erase/repartition action. |
+| SEC-004 | The implementor performed no device action. The orchestrator later application-flashed only the reviewed M2 image at `0x10000` under explicit approval; no erase-all, bootloader, partition-table, NVS, or storage write occurred. |
 | VER-001 | ESP-IDF 6.0.2 build output and dependency lock inspection. |
 | VER-002 | Named normal-journey and exact-once automated tests. |
 | VER-003 | Named negative, boundary, duplicate, stale, and requeue tests. |
 | VER-004 | Recorded diff check, status/untracked list, and hygiene scan. |
 | VER-005 | Structured handoff separates inspection/build/test/physical evidence. |
-| VER-006 | Pre-flash status was capped at `Implemented / Unverified`; qualitative physical evidence now supports `Partial / Unverified`, with exact measurement gaps disclosed. |
+| VER-006 | M1 remains `Partial / Unverified` at exact timing boundaries. M2 remains `Implemented / Unverified`: qualitative `AC-M2-03` evidence exists, but `AC-M2-04` was unavailable. |
+| PWR-001 | M2 is downstream of the unchanged snapshot/state machine and preserves the M1 journey and tests. |
+| PWR-002 | The trigger requires resolved `FULFILLED`/`DECLINED` plus `DARK`; unresolved presentations never qualify. |
+| PWR-003 | Existing renderer presentation-change gating supplies exactly-once control around one `bsp_display_backlight_off()` call; every bounded monitored resolved run emitted one BSP event and terminal touches emitted no duplicate. |
+| PWR-004 | A direct return-code check logs one non-private error and has no retry or domain effect. No physical error occurred, so failure behavior remains unexercised on hardware. |
+| PWR-005 | Design adds no application wake path; approved reset and five-second full power removal each restored a normally visible offer through existing BSP startup. |
+| ARCH-007 | The action stays in `main/main.c` under the LVGL-owned rendering flow; reducer/controller interfaces remain unchanged. |
+| ARCH-008 | Approved mechanism is the existing public BSP call only; every PMU, private-handle, custom-BSP, panel-off, task/manager, and sleep path is excluded. |
+| VER-007 | No inline meter or raw reading was available. Build, logs, and visually successful terminal dark remain explicitly insufficient for an electrical claim. |
+| VER-008 | No comparison was performed, so the milestone remains `Implemented / Unverified` rather than `Blocked`; a performed failing comparison would return to the orchestrator without fallback implementation. |

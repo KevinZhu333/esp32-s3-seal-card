@@ -1,4 +1,4 @@
-# Milestone-one Gemini review adjudication
+# Gemini review adjudication
 
 **Cycle-one date:** 2026-08-11
 
@@ -6,12 +6,18 @@
 
 **Physical-evidence review date:** 2026-08-12
 
+**Milestone-two review date:** 2026-08-12
+
+**Milestone-two evidence-review date:** 2026-08-12
+
 **Decision owner:** Sol Ultra orchestrator
 
-**Latest review state:** No actionable implementation or physical-evidence
-documentation findings remain. The accepted Low alignment finding is corrected.
-Milestone status is `Partial / Unverified` because exact physical timing and
-gesture boundaries remain uninstrumented.
+**Latest review state:** No actionable milestone-one or milestone-two findings
+remain. Milestone one is `Partial / Unverified` because exact physical timing
+and gesture boundaries remain uninstrumented. Qualitative milestone-two
+physical behavior now satisfies `AC-M2-03`; milestone two remains
+`Implemented / Unverified` because `AC-M2-04` comparative input-power evidence
+is unavailable.
 
 This document evaluates Gemini's manually returned reviews against the current
 `docs/idea.md`, `docs/spec.md`, implementation, host/build evidence, and the
@@ -244,3 +250,139 @@ findings. The orchestrator accepts that classification.
 - The documentation-only diff is eligible for a commit proposal. Staging,
   commit, and push still require explicit user approval; no PR or merge is
   proposed.
+
+## Milestone-two terminal-output review
+
+### Returned review result
+
+Gemini inspected the complete milestone-two candidate, including the five-line
+firmware delta, governance and contract documents, implementation handoff,
+managed-component manifests, dependency lock, build artifacts, and current
+working-tree state. It independently rebuilt and ran the strict host suite and
+the AddressSanitizer/UndefinedBehaviorSanitizer host suite in fresh temporary
+directories. Both passed. Gemini reported **No actionable findings** and did
+not modify or stage repository files.
+
+The review confirmed the intended simplicity boundary: milestone two adds no
+domain state, task, queue, timer, flag, BSP patch, hardware mock, sleep mode, or
+wake path. The reviewed application delta remains the single public managed-BSP
+brightness-off call and its fixed failure log at the existing terminal
+presentation gate.
+
+### Orchestrator adjudication
+
+- Zero **Blocker**, **High**, **Medium**, or **Low** findings are accepted. No
+  firmware correction cycle is authorized.
+- Independent normal and sanitizer host-suite passes support the unchanged
+  domain and controller behavior. The ESP-IDF build and ELF/map inspection
+  support compilation and linkage only; they do not establish physical display
+  or power behavior.
+- The dependency record is reconciled to `espressif/esp_lcd_co5300` `2.1.0`, as
+  resolved by `dependencies.lock`, the managed manifest, and build output. The
+  earlier `1.0.1` documentation value was incorrect. This reconciliation does
+  not change firmware, configuration, or dependencies.
+- Gemini's statement that calling `render_dark()` before
+  `bsp_display_backlight_off()` ensures there is no visible tearing or
+  truncation is not accepted as proven evidence. The source proves only that
+  the LVGL-owned UI context requests black before it requests brightness off;
+  neither source inspection nor host execution proves that a complete black
+  frame reaches the physical panel first. This is a physical observation gap,
+  not an actionable code defect: the contract intentionally relies on the
+  managed public BSP API, makes no panel-flush guarantee, and already requires
+  physical verification of terminal presentation.
+- The managed BSP's public brightness API may not expose every lower-level
+  panel-I/O failure. Within the approved `ARCH-008` public-API boundary, that is
+  an upstream observability limitation rather than a reason to add a private
+  panel path, custom BSP, retry layer, or other demo complexity.
+- The CO5300 reconciliation and the long-term cloud-to-device direction do not
+  broaden this offline milestone. No network transport, authentication, cloud
+  receiver, provisioning, or response outbox is authorized by this review.
+
+### Review-closure decision
+
+- Preserve the reviewed five-line firmware delta and the `P-005` simplicity
+  boundary.
+- Keep milestone two at **Implemented / Unverified**.
+- At this implementation-review closure, `AC-M2-03` remained outstanding until
+  controlled physical runs could observe success, timeout, single-tap behavior,
+  terminal touch no-op, terminal dark behavior, and reset or power-cycle
+  brightness restoration.
+- `AC-M2-04` remains outstanding until comparative board-input measurements are
+  collected and evaluated under the approved instrument-uncertainty rules.
+- No staging, commit, push, PR, merge, flash, erase, partition write, or other
+  device action is authorized by this adjudication. The next action requires
+  separate, explicit user approval for the controlled physical test.
+
+### Later physical-evidence state
+
+After separate, explicit approval, the orchestrator application-flashed only
+the reviewed M2 image and ran the controlled physical test recorded in
+`docs/reviews/physical-verification.md`. The user observed the complete
+qualitative `AC-M2-03` timeout and success journeys, single-tap no-op,
+terminal-touch no-op, terminal dark without a visible anomaly, and reset plus
+full-power brightness restoration. Bounded serial evidence recorded one
+managed-BSP event per resolved run and no application error.
+
+No inline USB power meter was available, so no comparative reading or result
+exists. `AC-M2-04` remains Required and unverified; this is not a performed
+failed comparison and therefore does not make M2 `Blocked`. Overall milestone
+two remains **Implemented / Unverified**. This evidence update does not change
+the no-findings implementation adjudication or authorize staging, commit, push,
+PR, or merge.
+
+## Milestone-two physical-evidence documentation review
+
+### Returned review result
+
+Gemini independently inspected the complete post-evidence candidate, confirmed
+the required repository boundary and empty index, read the governing contract,
+adjudication, physical record, implementation handoffs, five-line firmware
+delta, and dependency records, and reran the unchanged host suite in a fresh
+temporary directory. The suite passed 1/1. Its final status check matched the
+initial candidate and it reported **No actionable findings**.
+
+### Orchestrator adjudication
+
+- Zero **Blocker**, **High**, **Medium**, or **Low** findings are accepted. No
+  correction prompt or firmware cycle is authorized.
+- The orchestrator independently rechecked the actual tree after the returned
+  review: path, branch, `HEAD`, permitted remote, candidate names, untracked
+  decision draft, empty index, whitespace, and the exact five-line
+  `main/main.c` delta remain unchanged.
+- No test, dependency, manifest, configuration, partition, build-structure,
+  controller, reducer, or runtime-interface file changed during the evidence
+  phase or review.
+- Gemini correctly accepts the separation between tool observations, user
+  observations, source/build facts, and the unavailable electrical
+  measurement. `AC-M2-03` is Verified at its qualitative boundary without
+  upgrading M1's exact physical timing or gesture boundaries.
+- Gemini correctly accepts the physical black-frame wording: the observed
+  absence of truncation, flash, residual frame, and flicker is useful bounded
+  evidence, but it does not prove completed panel-flush ordering under every
+  timing condition.
+- Gemini correctly accepts one managed-BSP event per bounded resolved run,
+  terminal-touch no-op, and reset/full-power restoration only at their stated
+  observational boundaries. No electrical, panel-sleep, rail-state, or wake
+  claim follows.
+- Gemini's hygiene summary says no forbidden-project references exist. Taken
+  literally, that sentence is inaccurate: `AGENTS.md` and the two manual
+  handoff prompts intentionally name the forbidden path or remote to enforce
+  isolation. Source and configuration scans confirm there is no import,
+  dependency, copied implementation, or runtime reference. This wording issue
+  in the returned report is not a repository finding and requires no change.
+- CO5300 `2.1.0` remains consistent across the lock, managed component, build
+  evidence, upstream record, design, and adjudication.
+
+### Final milestone-two review decision
+
+- Both milestone-two review passes have **No actionable findings**.
+- The reviewed five-line firmware delta and `P-005` simplicity boundary remain
+  accepted.
+- `AC-M2-03` is **Verified** at its qualitative physical-presentation boundary.
+- `AC-M2-04` remains **Required** and unverified because no suitable power
+  meter or comparative readings were available.
+- Overall milestone two remains **Implemented / Unverified**; it is neither
+  electrically verified nor `Blocked` by a performed failed comparison.
+- The complete feature-branch candidate is eligible for a commit-and-push
+  proposal. No staging, commit, push, PR, merge, or `main` update occurs without
+  separate explicit user approval.
